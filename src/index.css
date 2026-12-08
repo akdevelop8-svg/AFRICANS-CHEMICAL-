@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Ethiopic", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Official AFRICANS CHEMICAL Brand Tokens — Deep Royal Navy, Corporate Green, Crisp Light-Blue */
+  --color-navy-950: #06173b;
+  --color-navy-900: #082152;
+  --color-navy-800: #0b2c6b;
+  --color-navy-700: #143d8a;
+  --color-navy-600: #1d4ed8;
+  --color-navy-500: #3b82f6;
+  --color-navy-400: #60a5fa;
+  --color-navy-300: #93c5fd;
+  --color-navy-200: #bfdbfe;
+  --color-navy-100: #e7effc;
+  --color-navy-50: #f3f7fe;
+
+  --color-brand-green-950: #052e16;
+  --color-brand-green-900: #14532d;
+  --color-brand-green-800: #166534;
+  --color-brand-green-700: #15803d;
+  --color-brand-green-600: #16a34a;
+  --color-brand-green-500: #22c55e;
+  --color-brand-green-400: #4ade80;
+  --color-brand-green-300: #86efac;
+  --color-brand-green-200: #bbf7d0;
+  --color-brand-green-100: #dcfce7;
+  --color-brand-green-50: #f0fdf4;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color: #0f172a;
+    background-color: #ffffff;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    color: #f1f5f9;
+    background-color: #060e1f;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "AFRICANS CHEMICAL — Corporate Website & Management System",
+  "description": "Bilingual Amharic/English corporate website and secure internal operations, SDS/GHS compliance, and product record management system for AFRICANS CHEMICAL in Addis Ababa, Ethiopia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
