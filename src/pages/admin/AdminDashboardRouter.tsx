@@ -12,14 +12,12 @@ import {
   saveStore,
   sendAdminSiteMessage,
   updateEquipmentOrderStatus,
-  upsertEquipmentCategory,
   upsertEquipmentItem,
   type AppStateStore,
 } from '../../services/dataService';
 import type {
   CompanySettings,
   CustomerProfile,
-  EquipmentCategory,
   EquipmentItem,
   EquipmentOrder,
   GeneralEnquiry,
@@ -205,31 +203,6 @@ export function AdminDashboardRouter() {
         details: category.nameEn,
       },
     );
-  };
-
-  const handleSaveEquipmentCategory = async (
-    category: EquipmentCategory,
-    isNew: boolean,
-  ) => {
-    try {
-      await upsertEquipmentCategory(category);
-      commitStore(
-        (prev) => ({
-          ...prev,
-          equipmentCategories: isNew
-            ? [category, ...prev.equipmentCategories]
-            : prev.equipmentCategories.map((c) => (c.id === category.id ? category : c)),
-        }),
-        {
-          name: isNew ? 'CREATED_EQUIPMENT_CATEGORY' : 'UPDATED_EQUIPMENT_CATEGORY',
-          entityType: 'equipment_categories',
-          entityId: category.slug,
-          details: category.nameEn,
-        },
-      );
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Unable to save equipment category.');
-    }
   };
 
   const handleSaveSafetyDoc = (doc: SafetyDocument, isNew: boolean) => {
@@ -430,7 +403,6 @@ export function AdminDashboardRouter() {
                 )
               : store.equipmentItems
           }
-          categories={store.equipmentCategories}
           onSaveItem={handleSaveEquipment}
         />
       )}
@@ -467,9 +439,7 @@ export function AdminDashboardRouter() {
       {section === 'categories' && (
         <AdminCategoriesSection
           role={user.role}
-          equipmentCategories={store.equipmentCategories}
           productCategories={store.productCategories}
-          onSaveEquipmentCategory={handleSaveEquipmentCategory}
           onSaveProductCategory={handleSaveProductCategory}
         />
       )}
