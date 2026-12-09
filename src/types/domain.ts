@@ -169,6 +169,7 @@ export interface EquipmentItem {
   specificationsAm: string;
   imageUrl: string;
   priceEtb: number | null;
+  stockQuantity: number | null;
   availability: EquipmentAvailability;
   publicationStatus: EquipmentPublicationStatus;
   isPublished: boolean;
