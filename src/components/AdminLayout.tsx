@@ -18,7 +18,6 @@ import {
   Moon,
   Newspaper,
   Search,
-  Send,
   Settings,
   ShoppingBag,
   Sun,
@@ -31,7 +30,6 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { OFFICIAL_LOGO_URL } from '../services/seedData';
-import type { SiteMessage } from '../types/domain';
 import { getRolePermissions } from '../utils/rbac';
 
 export type AdminSectionKey =
@@ -63,13 +61,6 @@ interface AdminLayoutProps {
     sdsNeedingReview: number;
     unreadMessages: number;
   };
-  recentUserMessages: SiteMessage[];
-  onQuickReplyMessage: (params: {
-    threadId: string;
-    recipientTarget: string;
-    senderName: string;
-    body: string;
-  }) => Promise<void>;
   children: React.ReactNode;
 }
 
@@ -79,8 +70,6 @@ export function AdminLayout({
   globalSearch,
   onGlobalSearchChange,
   notifications,
-  recentUserMessages,
-  onQuickReplyMessage,
   children,
 }: AdminLayoutProps) {
   const { user, signOut } = useAuth();
@@ -88,8 +77,6 @@ export function AdminLayout({
   const { theme, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [replyThreadId, setReplyThreadId] = useState<string | null>(null);
-  const [quickReply, setQuickReply] = useState('');
 
   const perms = getRolePermissions(user?.role);
 
@@ -300,80 +287,10 @@ export function AdminLayout({
                     </button>
                   </div>
 
-                  {/* Direct People & Customer Messages */}
-                  <div className="max-h-60 space-y-2 overflow-y-auto border-b border-slate-200 p-3 dark:border-slate-800">
-                    {recentUserMessages.length === 0 ? (
-                      <p className="py-2 text-center text-xs text-slate-500 dark:text-slate-400">
-                        {language === 'am'
-                          ? 'አዲስ የተጠቃሚ መልዕክት የለም'
-                          : 'No direct user messages yet'}
-                      </p>
-                    ) : (
-                      recentUserMessages.slice(0, 4).map((msg) => (
-                        <div
-                          key={msg.id}
-                          className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-800/70"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-navy-900 dark:text-white">
-                              {msg.senderName}
-                              {!msg.isReadByAdmin && (
-                                <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-brand-green-500" />
-                              )}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReplyThreadId((prev) =>
-                                  prev === msg.threadId ? null : msg.threadId,
-                                )
-                              }
-                              className="text-[11px] font-semibold text-brand-green-700 hover:underline dark:text-brand-green-400"
-                            >
-                              {language === 'am' ? 'መልስ' : 'Reply'}
-                            </button>
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-[11px] text-slate-600 dark:text-slate-300">
-                            {msg.body}
-                          </p>
-
-                          {replyThreadId === msg.threadId && (
-                            <form
-                              onSubmit={async (e) => {
-                                e.preventDefault();
-                                if (!quickReply.trim()) return;
-                                await onQuickReplyMessage({
-                                  threadId: msg.threadId,
-                                  recipientTarget: msg.threadId,
-                                  senderName: user?.fullName || 'AFRICANS CHEMICAL',
-                                  body: quickReply,
-                                });
-                                setQuickReply('');
-                                setReplyThreadId(null);
-                              }}
-                              className="mt-2 flex gap-1.5"
-                            >
-                              <input
-                                type="text"
-                                value={quickReply}
-                                onChange={(e) => setQuickReply(e.target.value)}
-                                placeholder={
-                                  language === 'am' ? 'ምላሽ ይጻፉ...' : 'Type reply...'
-                                }
-                                className="min-h-[32px] flex-1 rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white"
-                              />
-                              <button
-                                type="submit"
-                                aria-label="Send quick reply"
-                                className="inline-flex min-h-[32px] items-center justify-center rounded bg-brand-green-600 px-2.5 text-white hover:bg-brand-green-700"
-                              >
-                                <Send className="h-3 w-3" aria-hidden="true" />
-                              </button>
-                            </form>
-                          )}
-                        </div>
-                      ))
-                    )}
+                  <div className="border-b border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    {language === 'am'
+                      ? 'የደንበኛ ማሳወቂያዎች ከAdmin ብቻ ወደ ተጠቃሚዎች ይላካሉ።'
+                      : 'Customer notifications are sent one-way by Admin only.'}
                   </div>
 
                   {/* Operational Action Queue */}
