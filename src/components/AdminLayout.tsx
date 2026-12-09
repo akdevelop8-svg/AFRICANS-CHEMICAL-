@@ -96,7 +96,7 @@ export function AdminLayout({
     { key: 'orders', label: t.admin.sections.orders, icon: ShoppingBag, visible: perms.canViewDashboard },
     { key: 'news', label: t.admin.sections.news, icon: Newspaper, visible: perms.canViewDashboard },
     { key: 'enquiries', label: t.admin.sections.enquiries, icon: MessageSquare, visible: perms.canViewDashboard },
-    { key: 'messages', label: t.admin.sections.messages, icon: MessageCircle, visible: perms.canViewDashboard },
+    { key: 'messages', label: language === 'am' ? 'ማሳወቂያዎች' : 'Notifications', icon: MessageCircle, visible: perms.canViewDashboard },
     { key: 'analytics', label: t.admin.sections.analytics, icon: BarChart3, visible: perms.canViewAnalytics },
     { key: 'users', label: t.admin.sections.users, icon: Users, visible: perms.canManageUsers },
     { key: 'logs', label: t.admin.sections.logs, icon: Activity, visible: perms.canViewActivityLogs },
@@ -283,7 +283,7 @@ export function AdminLayout({
                       }}
                       className="text-[11px] font-semibold text-brand-green-700 hover:underline dark:text-brand-green-400"
                     >
-                      {language === 'am' ? 'ሁሉንም ይክፈቱ' : 'Open Inbox'}
+                      {language === 'am' ? 'ማሳወቂያዎችን ያስተዳድሩ' : 'Manage Notifications'}
                     </button>
                   </div>
 
