@@ -133,6 +133,11 @@ export function EquipmentDetailPage() {
                 >
                   {t.equipment.availabilityLabels[item.availability]}
                 </span>
+                {item.stockQuantity !== null && (
+                  <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
+                    {language === 'am' ? `በክምችት ያለ፡ ${item.stockQuantity}` : `Available quantity: ${item.stockQuantity}`}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -190,7 +195,7 @@ export function EquipmentDetailPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+                  onClick={() => setQuantity((q) => Math.min(99, item.stockQuantity ?? 99, q + 1))}
                   className="min-h-[44px] px-3.5 text-sm font-bold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
                   aria-label="Increase quantity"
                 >
@@ -201,7 +206,7 @@ export function EquipmentDetailPage() {
               <button
                 type="button"
                 disabled={
-                  item.availability === 'OUT_OF_STOCK' || item.priceEtb === null
+                  item.availability === 'OUT_OF_STOCK' || item.stockQuantity === 0 || item.priceEtb === null
                 }
                 onClick={handleAdd}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-brand-green-600 px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-green-700 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
