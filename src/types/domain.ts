@@ -169,6 +169,7 @@ export interface EquipmentItem {
   specificationsAm: string;
   imageUrl: string;
   priceEtb: number | null;
+  stockQuantity: number | null;
   availability: EquipmentAvailability;
   publicationStatus: EquipmentPublicationStatus;
   isPublished: boolean;
@@ -202,7 +203,7 @@ export interface EquipmentOrderItem {
 export interface EquipmentOrder {
   id: string;
   orderNumber: string;
-  customerId: string;
+  customerId: string | null;
   customerName: string;
   customerEmail: string;
   customerPhone: string;

@@ -10,10 +10,9 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { isSupabaseConfigured } from '../../lib/supabase';
-import { loadStore } from '../../services/dataService';
+import { fetchCustomerEquipmentOrders, loadStore, submitCustomerFeedback } from '../../services/dataService';
 import type { EquipmentOrder } from '../../types/domain';
 
 export function LoginPage() {
@@ -23,12 +22,10 @@ export function LoginPage() {
     authError,
     authMessage,
     signInUnified,
-    requestPasswordReset,
     hasPreviewOwnerCredential,
     provisionPreviewOwner,
     clearAuthNotices,
   } = useAuth();
-  const { consumePendingCartEquipment } = useCart();
   const { language, t } = useLanguage();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -53,7 +50,7 @@ export function LoginPage() {
     if (user) {
       navigate('/admin', { replace: true });
     } else if (customer) {
-      consumePendingCartEquipment();
+      
       navigate(nextPath && !nextPath.startsWith('/admin') ? nextPath : '/account', {
         replace: true,
       });
@@ -73,7 +70,7 @@ export function LoginPage() {
 
     if (res.ok && res.redirectTo) {
       if (res.accountKind === 'CUSTOMER') {
-        consumePendingCartEquipment();
+        
       }
       navigate(res.redirectTo, { replace: true });
     }
@@ -170,7 +167,7 @@ export function LoginPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="pt-1">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                 <input
                   type="checkbox"
@@ -180,14 +177,6 @@ export function LoginPage() {
                 />
                 <span>{t.admin.rememberLabel}</span>
               </label>
-
-              <button
-                type="button"
-                onClick={() => void requestPasswordReset(identifier)}
-                className="text-xs font-semibold text-navy-800 hover:underline dark:text-sky-300"
-              >
-                {t.admin.forgotPassword}
-              </button>
             </div>
 
             <button
@@ -281,7 +270,6 @@ export function LoginPage() {
 
 export function CustomerRegisterPage() {
   const { registerCustomer, customerError } = useAuth();
-  const { consumePendingCartEquipment } = useCart();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -304,7 +292,7 @@ export function CustomerRegisterPage() {
       password,
     });
     if (ok) {
-      consumePendingCartEquipment();
+      
       navigate(nextPath && !nextPath.startsWith('/admin') ? nextPath : '/account', {
         replace: true,
       });
@@ -451,38 +439,61 @@ export function CustomerAccountPage() {
   const { customer, signOutCustomer } = useAuth();
   const { language, t } = useLanguage();
   const [orders, setOrders] = useState<EquipmentOrder[]>([]);
+  const [feedbackBody, setFeedbackBody] = useState('');
+  const [feedbackSending, setFeedbackSending] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackSent, setFeedbackSent] = useState(false);
 
   useEffect(() => {
     if (!customer) {
       setOrders([]);
       return;
     }
-    const store = loadStore();
-    setOrders(store.equipmentOrders.filter((o) => o.customerId === customer.id));
-  }, [customer]);
+    let active = true;
+    const refreshOrders = async () => {
+      try {
+        const latest = await fetchCustomerEquipmentOrders(customer.id);
+        if (active) setOrders(latest);
+      } catch (error) {
+        console.error('Unable to refresh customer orders:', error);
+      }
+    };
+    void refreshOrders();
+    const timer = window.setInterval(() => void refreshOrders(), 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [customer?.id]);
+
+  const handleFeedbackSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!customer) return;
+    setFeedbackError(null);
+    setFeedbackSent(false);
+    setFeedbackSending(true);
+    try {
+      await submitCustomerFeedback({
+        customerId: customer.id,
+        fullName: customer.fullName,
+        email: customer.email,
+        phone: customer.phone,
+        body: feedbackBody,
+      });
+      setFeedbackBody('');
+      setFeedbackSent(true);
+    } catch (error) {
+      setFeedbackError(error instanceof Error ? error.message : 'Unable to send feedback.');
+    } finally {
+      setFeedbackSending(false);
+    }
+  };
 
   if (!customer) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-bold text-navy-900 dark:text-white">
-          {t.commerce.accountTitle}
-        </h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-          Please sign in to inspect your profile and equipment orders.
-        </p>
+        <h1 className="font-display text-2xl font-bold text-navy-900 dark:text-white">{t.commerce.accountTitle}</h1>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Please sign in to inspect your profile and equipment orders.</p>
         <div className="mt-6 flex justify-center gap-3">
-          <Link
-            to="/login"
-            className="inline-flex min-h-[42px] items-center rounded-lg bg-navy-900 px-5 text-sm font-semibold text-white dark:bg-brand-green-600"
-          >
-            {t.commerce.loginTitle}
-          </Link>
-          <Link
-            to="/register"
-            className="inline-flex min-h-[42px] items-center rounded-lg border border-slate-200 px-5 text-sm font-semibold text-navy-900 dark:border-slate-700 dark:text-white"
-          >
-            {t.commerce.registerTitle}
-          </Link>
+          <Link to="/login" className="inline-flex min-h-[42px] items-center rounded-lg bg-navy-900 px-5 text-sm font-semibold text-white dark:bg-brand-green-600">{t.commerce.loginTitle}</Link>
+          <Link to="/register" className="inline-flex min-h-[42px] items-center rounded-lg border border-slate-200 px-5 text-sm font-semibold text-navy-900 dark:border-slate-700 dark:text-white">{t.commerce.registerTitle}</Link>
         </div>
       </div>
     );
@@ -492,19 +503,9 @@ export function CustomerAccountPage() {
     <div className="bg-white dark:bg-slate-950">
       <section className="border-b border-slate-200 bg-navy-950 py-12 text-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div>
-            <h1 className="font-display text-3xl font-bold">
-              {t.commerce.accountTitle}
-            </h1>
-            <p className="mt-1 text-sm text-slate-300">{customer.email}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void signOutCustomer()}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-4 text-xs font-semibold text-white hover:bg-white/20"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>{t.admin.signOut}</span>
+          <div><h1 className="font-display text-3xl font-bold">{t.commerce.accountTitle}</h1><p className="mt-1 text-sm text-slate-300">{customer.email}</p></div>
+          <button type="button" onClick={() => void signOutCustomer()} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-4 text-xs font-semibold text-white hover:bg-white/20">
+            <LogOut className="h-4 w-4" aria-hidden="true" /><span>{t.admin.signOut}</span>
           </button>
         </div>
       </section>
@@ -514,120 +515,57 @@ export function CustomerAccountPage() {
           <div className="lg:col-span-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-navy-900 text-white dark:bg-brand-green-600">
-                  <User className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h2 className="font-display text-lg font-bold text-navy-900 dark:text-white">
-                    {customer.fullName}
-                  </h2>
-                  <p className="text-xs text-brand-green-700 dark:text-brand-green-400">
-                    {customer.accountStatus}
-                  </p>
-                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-navy-900 text-white dark:bg-brand-green-600"><User className="h-5 w-5" aria-hidden="true" /></div>
+                <div><h2 className="font-display text-lg font-bold text-navy-900 dark:text-white">{customer.fullName}</h2><p className="text-xs text-brand-green-700 dark:text-brand-green-400">{customer.accountStatus}</p></div>
               </div>
-
               <dl className="mt-5 space-y-2.5 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
-                <div>
-                  <dt className="text-xs text-slate-500 dark:text-slate-400">Email</dt>
-                  <dd className="font-medium text-slate-900 dark:text-slate-100">
-                    {customer.email}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500 dark:text-slate-400">Phone</dt>
-                  <dd className="font-mono text-slate-900 dark:text-slate-100">
-                    {customer.phone}
-                  </dd>
-                </div>
-                {customer.organization && (
-                  <div className="flex items-start gap-2">
-                    <Building2
-                      className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
-                      aria-hidden="true"
-                    />
-                    <dd className="text-slate-800 dark:text-slate-200">
-                      {customer.organization}
-                    </dd>
-                  </div>
-                )}
+                <div><dt className="text-xs text-slate-500 dark:text-slate-400">Email</dt><dd className="font-medium text-slate-900 dark:text-slate-100">{customer.email}</dd></div>
+                <div><dt className="text-xs text-slate-500 dark:text-slate-400">Phone</dt><dd className="font-mono text-slate-900 dark:text-slate-100">{customer.phone}</dd></div>
+                {customer.organization && <div className="flex items-start gap-2"><Building2 className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" /><dd className="text-slate-800 dark:text-slate-200">{customer.organization}</dd></div>}
               </dl>
             </div>
           </div>
 
-          <div className="lg:col-span-8">
-            <h2 className="font-display text-xl font-bold text-navy-900 dark:text-white">
-              Equipment Order History & Tracking
-            </h2>
-
-            {orders.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-8 text-center dark:border-slate-800 dark:bg-slate-900">
-                <PackageCheck
-                  className="mx-auto h-8 w-8 text-slate-400"
-                  aria-hidden="true"
-                />
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-                  No equipment orders placed yet.
-                </p>
-                <Link
-                  to="/equipment"
-                  className="mt-4 inline-flex min-h-[40px] items-center rounded-lg bg-brand-green-600 px-5 text-xs font-semibold text-white"
-                >
-                  {t.commerce.browseEquipment}
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-4">
-                {orders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-                      <div>
-                        <span className="font-mono text-sm font-bold text-navy-900 dark:text-white">
-                          {order.orderNumber}
-                        </span>
-                        <span className="ml-3 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                          {order.createdAt.slice(0, 10)}
+          <div className="space-y-8 lg:col-span-8">
+            <section>
+              <h2 className="font-display text-xl font-bold text-navy-900 dark:text-white">{language === 'am' ? 'የትእዛዝ ታሪክና ሁኔታ' : 'Equipment Order History & Tracking'}</h2>
+              {orders.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+                  <PackageCheck className="mx-auto h-8 w-8 text-slate-400" aria-hidden="true" />
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{language === 'am' ? 'ገና ምንም ትእዛዝ አልተላከም።' : 'No equipment orders placed yet.'}</p>
+                  <Link to="/equipment" className="mt-4 inline-flex min-h-[40px] items-center rounded-lg bg-brand-green-600 px-5 text-xs font-semibold text-white">{t.commerce.browseEquipment}</Link>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  {orders.map((order) => (
+                    <article key={order.id} className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+                        <div><span className="font-mono text-sm font-bold text-navy-900 dark:text-white">{order.orderNumber}</span><span className="ml-3 text-xs text-slate-500 tabular-nums dark:text-slate-400">{order.createdAt.slice(0, 10)}</span></div>
+                        <span className={`text-xs font-bold uppercase ${order.status === 'CANCELLED' ? 'text-red-600 dark:text-red-400' : 'text-brand-green-700 dark:text-brand-green-400'}`}>
+                          {order.status === 'COMPLETED' ? (language === 'am' ? 'ተጠናቋል' : 'Completed') : order.status === 'CANCELLED' ? (language === 'am' ? 'አይቻልም' : 'Not possible') : t.commerce.orderStatusLabels[order.status]}
                         </span>
                       </div>
-                      <span className="text-xs font-bold uppercase text-brand-green-700 dark:text-brand-green-400">
-                        {t.commerce.orderStatusLabels[order.status]}
-                      </span>
-                    </div>
+                      <ul className="mt-3 space-y-1.5 text-sm">
+                        {order.items.map((line) => <li key={line.equipmentId} className="flex items-center justify-between text-slate-700 dark:text-slate-200"><span>{language === 'am' ? line.equipmentNameAm : line.equipmentNameEn}<span className="ml-1 font-mono text-xs text-slate-400">× {line.quantity}</span></span><span className="font-mono font-semibold tabular-nums">{line.lineTotalEtb.toLocaleString()} ETB</span></li>)}
+                      </ul>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400"><span>{order.deliveryAddress}</span><span className="font-mono text-sm font-bold tabular-nums text-navy-900 dark:text-white">Total: {order.totalEtb.toLocaleString()} ETB</span></div>
+                      {order.orderNotes && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{order.orderNotes}</p>}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
 
-                    <ul className="mt-3 space-y-1.5 text-sm">
-                      {order.items.map((line) => (
-                        <li
-                          key={line.equipmentId}
-                          className="flex items-center justify-between text-slate-700 dark:text-slate-200"
-                        >
-                          <span>
-                            {language === 'am'
-                              ? line.equipmentNameAm
-                              : line.equipmentNameEn}{' '}
-                            <span className="font-mono text-xs text-slate-400">
-                              × {line.quantity}
-                            </span>
-                          </span>
-                          <span className="font-mono font-semibold tabular-nums">
-                            {line.lineTotalEtb.toLocaleString()} ETB
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                      <span>{order.deliveryAddress}</span>
-                      <span className="font-mono text-sm font-bold tabular-nums text-navy-900 dark:text-white">
-                        Total: {order.totalEtb.toLocaleString()} ETB
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900">
+              <h2 className="font-display text-lg font-bold text-navy-900 dark:text-white">{language === 'am' ? 'ሀሳብና አስተያየት ላክ' : 'Share feedback or a suggestion'}</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{language === 'am' ? 'ሀሳብዎ በቀጥታ ለAdmin ይደርሳል። ይህ የግል ውይይት አይደለም።' : 'Your feedback is sent privately to the Admin team. This form does not open a chat.'}</p>
+              <form onSubmit={handleFeedbackSubmit} className="mt-4 space-y-3">
+                <textarea rows={4} maxLength={2000} minLength={3} required value={feedbackBody} onChange={(event) => setFeedbackBody(event.target.value)} placeholder={language === 'am' ? 'ሀሳብዎን ወይም አስተያየትዎን ይጻፉ...' : 'Write your feedback or suggestion...'} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                {feedbackError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{feedbackError}</p>}
+                {feedbackSent && <p role="status" className="text-xs text-brand-green-700 dark:text-brand-green-400">{language === 'am' ? 'ሀሳብዎ ተልኳል። እናመሰግናለን።' : 'Feedback sent. Thank you.'}</p>}
+                <button type="submit" disabled={feedbackSending || !feedbackBody.trim()} className="inline-flex min-h-[42px] items-center justify-center rounded-lg bg-brand-green-600 px-5 text-xs font-semibold text-white hover:bg-brand-green-700 disabled:opacity-60">{feedbackSending ? (language === 'am' ? 'በመላክ ላይ...' : 'Sending...') : (language === 'am' ? 'ላክ' : 'Send feedback')}</button>
+              </form>
+            </section>
           </div>
         </div>
       </section>

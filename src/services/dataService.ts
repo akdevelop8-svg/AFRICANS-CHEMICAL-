@@ -251,7 +251,7 @@ export async function fetchPublicCatalog(): Promise<{
             }
           : local.websiteContent,
         equipmentCategories:
-          eqCatRes.data && eqCatRes.data.length > 0
+          eqCatRes.data !== null
             ? eqCatRes.data.map((row) => ({
                 id: row.id,
                 slug: row.slug,
@@ -264,7 +264,7 @@ export async function fetchPublicCatalog(): Promise<{
               }))
             : local.equipmentCategories.filter((c) => !c.isArchived),
         equipmentItems:
-          eqRes.data && eqRes.data.length > 0
+          eqRes.data !== null
             ? eqRes.data.map((row) => ({
                 id: row.id,
                 sku: row.sku || '',
@@ -281,6 +281,7 @@ export async function fetchPublicCatalog(): Promise<{
                 specificationsAm: row.specifications_am || '',
                 imageUrl: row.image_url,
                 priceEtb: row.price_etb ?? null,
+                stockQuantity: row.stock_quantity ?? null,
                 availability: row.availability || 'IN_STOCK',
                 publicationStatus: row.publication_status || 'PUBLISHED',
                 isPublished: row.publication_status === 'PUBLISHED',
@@ -299,7 +300,7 @@ export async function fetchPublicCatalog(): Promise<{
                 .filter((item) => item.publicationStatus === 'PUBLISHED')
                 .sort((a, b) => a.sortOrder - b.sortOrder),
         newsPosts:
-          newsRes.data && newsRes.data.length > 0
+          newsRes.data !== null
             ? newsRes.data.map((row) => ({
                 id: row.id,
                 slug: row.slug,
@@ -460,6 +461,345 @@ export async function placeCustomerEquipmentOrder(params: {
   return created;
 }
 
+
+export async function submitCustomerEquipmentPurchaseRequest(params: {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  deliveryAddress: string;
+  orderNotes: string;
+  items: EquipmentOrderItem[];
+}): Promise<EquipmentOrder> {
+  if (!params.customerId) throw new Error('Sign in to your customer account before ordering.');
+  if (params.items.length === 0) {
+    throw new Error('Your request does not contain any equipment items.');
+  }
+
+  const now = new Date().toISOString();
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.rpc('submit_equipment_purchase_request', {
+      p_customer_name: params.fullName,
+      p_customer_phone: params.phone,
+      p_customer_email: params.email || '',
+      p_delivery_address: params.deliveryAddress,
+      p_order_notes: params.orderNotes || '',
+      p_items: params.items.map((item) => ({
+        equipmentId: item.equipmentId,
+        quantity: item.quantity,
+      })),
+    });
+
+    if (error) throw new Error(error.message);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.order_id || !row?.order_number) {
+      throw new Error('The purchase request was not confirmed by the database.');
+    }
+
+    const created: EquipmentOrder = {
+      id: String(row.order_id),
+      orderNumber: String(row.order_number),
+      customerId: params.customerId,
+      customerName: params.fullName,
+      customerEmail: params.email || '',
+      customerPhone: params.phone,
+      deliveryAddress: params.deliveryAddress,
+      orderNotes: params.orderNotes,
+      totalEtb: Number(row.total_etb || 0),
+      status: 'PENDING',
+      items: params.items,
+      createdAt: row.created_at || now,
+      updatedAt: row.created_at || now,
+    };
+    void trackWebsiteEvent('equipment_order', '/checkout', created.id);
+    return created;
+  }
+
+  // Local preview fallback only. Production uses the database RPC above.
+  const store = loadStore();
+  const customerProfile = store.customerProfiles.find((profile) => profile.id === params.customerId && profile.accountStatus === 'ACTIVE');
+  if (!customerProfile) throw new Error('An active customer account is required to place an order.');
+  const resolved = params.items.map((requested) => {
+    const current = store.equipmentItems.find(
+      (entry) => entry.id === requested.equipmentId &&
+        entry.publicationStatus === 'PUBLISHED' &&
+        entry.availability !== 'OUT_OF_STOCK' &&
+        entry.priceEtb !== null,
+    );
+    if (!current) throw new Error('One of the selected equipment items is no longer available.');
+    if (current.stockQuantity !== null && requested.quantity > current.stockQuantity) {
+      throw new Error('Requested quantity exceeds current available stock.');
+    }
+    return {
+      ...requested,
+      equipmentNameEn: current.nameEn,
+      equipmentNameAm: current.nameAm,
+      equipmentSku: current.sku,
+      unitPriceEtb: current.priceEtb || 0,
+      lineTotalEtb: (current.priceEtb || 0) * requested.quantity,
+    };
+  });
+  const totalEtb = resolved.reduce((sum, item) => sum + item.lineTotalEtb, 0);
+  const created: EquipmentOrder = {
+    id: `ord-${Date.now()}`,
+    orderNumber: `ACQ-${new Date().getFullYear()}-${String(Date.now()).slice(-8)}`,
+    customerId: customerProfile.id,
+    customerName: customerProfile.fullName,
+    customerEmail: customerProfile.email || params.email || '',
+    customerPhone: params.phone,
+    deliveryAddress: params.deliveryAddress,
+    orderNotes: params.orderNotes,
+    totalEtb,
+    status: 'PENDING',
+    items: resolved,
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.equipmentOrders = [created, ...store.equipmentOrders];
+  saveStore(store);
+  void trackWebsiteEvent('equipment_order', '/checkout', created.id);
+  return created;
+}
+
+function mapEquipmentRow(row: Record<string, any>): EquipmentItem {
+  return {
+    id: String(row.id),
+    sku: row.sku || '',
+    nameEn: row.name_en || '',
+    nameAm: row.name_am || '',
+    categoryId: row.category_id || '',
+    categoryEn: row.category_en || '',
+    categoryAm: row.category_am || '',
+    descriptionEn: row.short_description_en || row.description_en || '',
+    descriptionAm: row.short_description_am || row.description_am || '',
+    fullDescriptionEn: row.full_description_en || row.description_en || '',
+    fullDescriptionAm: row.full_description_am || row.description_am || '',
+    specificationsEn: row.specifications_en || '',
+    specificationsAm: row.specifications_am || '',
+    imageUrl: row.image_url || '',
+    priceEtb: row.price_etb === null ? null : Number(row.price_etb),
+    stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
+    availability: row.availability || 'IN_STOCK',
+    publicationStatus: row.publication_status || 'DRAFT',
+    isPublished: Boolean(row.is_published),
+    publicationConfirmed: Boolean(row.publication_confirmed),
+    sortOrder: Number(row.sort_order || 0),
+    createdByName: row.created_by_name || '',
+    reviewedByName: row.reviewed_by_name || null,
+    approvedByName: row.approved_by_name || null,
+    publishedByName: row.published_by_name || null,
+    lastEditedByName: row.last_edited_by_name || null,
+    archivedByName: row.archived_by_name || null,
+    createdAt: row.created_at || row.updated_at || new Date().toISOString(),
+    updatedAt: row.updated_at || new Date().toISOString(),
+  };
+}
+
+export async function fetchAdminEquipmentCommerce(): Promise<Pick<AppStateStore, 'equipmentItems' | 'equipmentCategories' | 'equipmentOrders'>> {
+  const local = loadStore();
+  if (!isSupabaseConfigured || !supabase) {
+    return {
+      equipmentItems: local.equipmentItems,
+      equipmentCategories: local.equipmentCategories,
+      equipmentOrders: local.equipmentOrders,
+    };
+  }
+
+  const [categoriesRes, equipmentRes, ordersRes] = await Promise.all([
+    supabase.from('equipment_categories').select('*').order('created_at', { ascending: true }),
+    supabase.from('equipment_items').select('*').order('sort_order', { ascending: true }),
+    supabase.from('equipment_orders').select('*, equipment_order_items(*)').order('created_at', { ascending: false }),
+  ]);
+  for (const result of [categoriesRes, equipmentRes, ordersRes]) {
+    if (result.error) throw new Error(result.error.message);
+  }
+
+  return {
+    equipmentCategories: (categoriesRes.data || []).map((row: Record<string, any>) => ({
+      id: String(row.id),
+      slug: row.slug,
+      nameEn: row.name_en,
+      nameAm: row.name_am,
+      descriptionEn: row.description_en || '',
+      descriptionAm: row.description_am || '',
+      isArchived: Boolean(row.is_archived),
+      createdAt: row.created_at,
+    })),
+    equipmentItems: (equipmentRes.data || []).map((row: Record<string, any>) => mapEquipmentRow(row)),
+    equipmentOrders: (ordersRes.data || []).map((row: Record<string, any>) => ({
+      id: String(row.id),
+      orderNumber: row.order_number,
+      customerId: row.customer_id || null,
+      customerName: row.customer_name,
+      customerEmail: row.customer_email || '',
+      customerPhone: row.customer_phone,
+      deliveryAddress: row.delivery_address || '',
+      orderNotes: row.order_notes || '',
+      totalEtb: Number(row.total_etb || 0),
+      status: row.status,
+      items: (row.equipment_order_items || []).map((line: Record<string, any>) => ({
+        equipmentId: String(line.equipment_id),
+        equipmentNameEn: line.equipment_name_en,
+        equipmentNameAm: line.equipment_name_am || line.equipment_name_en,
+        equipmentSku: line.equipment_sku || '',
+        unitPriceEtb: Number(line.unit_price_etb || 0),
+        quantity: Number(line.quantity || 0),
+        lineTotalEtb: Number(line.line_total_etb || 0),
+      })),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
+  };
+}
+
+export async function fetchCustomerEquipmentOrders(customerId: string): Promise<EquipmentOrder[]> {
+  if (!customerId) return [];
+  if (isSupabaseConfigured && supabase) {
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError) throw new Error(authError.message);
+    if (authData.user?.id !== customerId) throw new Error('You can only view orders from your own customer account.');
+    const { data, error } = await supabase.from('equipment_orders')
+      .select('*, equipment_order_items(*)')
+      .eq('customer_id', customerId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((row: Record<string, any>) => ({
+      id: String(row.id),
+      orderNumber: row.order_number,
+      customerId: row.customer_id || null,
+      customerName: row.customer_name,
+      customerEmail: row.customer_email || '',
+      customerPhone: row.customer_phone || '',
+      deliveryAddress: row.delivery_address || '',
+      orderNotes: row.order_notes || '',
+      totalEtb: Number(row.total_etb || 0),
+      status: row.status,
+      items: (row.equipment_order_items || []).map((line: Record<string, any>) => ({
+        equipmentId: String(line.equipment_id),
+        equipmentNameEn: line.equipment_name_en,
+        equipmentNameAm: line.equipment_name_am || line.equipment_name_en,
+        equipmentSku: line.equipment_sku || '',
+        unitPriceEtb: Number(line.unit_price_etb || 0),
+        quantity: Number(line.quantity || 0),
+        lineTotalEtb: Number(line.line_total_etb || 0),
+      })),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+  return loadStore().equipmentOrders.filter((order) => order.customerId === customerId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function upsertEquipmentItem(item: EquipmentItem): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const validCategoryId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.categoryId)
+    ? item.categoryId
+    : null;
+  const { error } = await supabase.from('equipment_items').upsert({
+    id: item.id,
+    sku: item.sku,
+    name_en: item.nameEn,
+    name_am: item.nameAm,
+    category_id: validCategoryId,
+    category_en: item.categoryEn,
+    category_am: item.categoryAm,
+    description_en: item.descriptionEn,
+    description_am: item.descriptionAm,
+    short_description_en: item.descriptionEn,
+    short_description_am: item.descriptionAm,
+    full_description_en: item.fullDescriptionEn,
+    full_description_am: item.fullDescriptionAm,
+    specifications_en: item.specificationsEn,
+    specifications_am: item.specificationsAm,
+    image_url: item.imageUrl,
+    price_etb: item.priceEtb,
+    stock_quantity: item.stockQuantity,
+    availability: item.availability,
+    publication_status: item.publicationStatus,
+    is_published: item.publicationStatus === 'PUBLISHED',
+    publication_confirmed: item.publicationConfirmed,
+    sort_order: item.sortOrder,
+    created_by_name: item.createdByName || 'AFRICANS CHEMICAL',
+    reviewed_by_name: item.reviewedByName,
+    approved_by_name: item.approvedByName,
+    published_by_name: item.publishedByName,
+    last_edited_by_name: item.lastEditedByName,
+    archived_by_name: item.archivedByName,
+  }, { onConflict: 'id' });
+  if (error) throw new Error(error.message);
+}
+
+export async function upsertEquipmentCategory(category: EquipmentCategory): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const { error } = await supabase.from('equipment_categories').upsert({
+    id: category.id,
+    slug: category.slug,
+    name_en: category.nameEn,
+    name_am: category.nameAm,
+    description_en: category.descriptionEn,
+    description_am: category.descriptionAm,
+    is_archived: category.isArchived,
+  }, { onConflict: 'id' });
+  if (error) throw new Error(error.message);
+}
+
+export async function updateEquipmentOrderStatus(id: string, status: EquipmentOrder['status']): Promise<SiteMessage | null> {
+  const statusBody = (orderNumber: string) =>
+    status === 'COMPLETED'
+      ? `Order ${orderNumber}: Completed. Your order has been completed. / ትእዛዝ ${orderNumber}: ተጠናቋል።`
+      : status === 'CANCELLED'
+        ? `Order ${orderNumber}: We cannot complete this order. / ትእዛዝ ${orderNumber}: ማስፈጸም አልተቻለም።`
+        : `Your order ${orderNumber} has been updated to ${status}. / ትእዛዝዎ ${orderNumber} ወደ ${status} ተቀይሯል።`;
+
+  if (isSupabaseConfigured && supabase) {
+    const { data: order, error } = await supabase.from('equipment_orders')
+      .update({ status }).eq('id', id)
+      .select('customer_id, customer_name, order_number').single();
+    if (error) throw new Error(error.message);
+    if (!order?.customer_id) return null;
+    const { data: notice, error: noticeError } = await supabase.from('site_messages').insert({
+      thread_id: String(order.customer_id),
+      sender_kind: 'ADMIN',
+      sender_name: 'AFRICANS CHEMICAL',
+      sender_contact: '',
+      recipient_target: `USER:${order.customer_id}`,
+      body: statusBody(String(order.order_number)),
+      is_read_by_user: false,
+      is_read_by_admin: true,
+    }).select('*').single();
+    if (noticeError) throw new Error(noticeError.message);
+    const mapped = mapSiteMessageRow(notice);
+    notifyMessagesChanged();
+    return mapped;
+  }
+
+  const store = loadStore();
+  const order = store.equipmentOrders.find((entry) => entry.id === id);
+  if (!order) throw new Error('Order was not found.');
+  store.equipmentOrders = store.equipmentOrders.map((entry) => entry.id === id ? { ...entry, status, updatedAt: new Date().toISOString() } : entry);
+  if (!order.customerId) {
+    saveStore(store);
+    return null;
+  }
+  const notice: SiteMessage = {
+    id: `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    threadId: order.customerId,
+    senderKind: 'ADMIN',
+    senderName: 'AFRICANS CHEMICAL',
+    senderContact: '',
+    recipientTarget: `USER:${order.customerId}`,
+    body: statusBody(order.orderNumber),
+    isReadByUser: false,
+    isReadByAdmin: true,
+    createdAt: new Date().toISOString(),
+  };
+  store.siteMessages = [notice, ...store.siteMessages];
+  saveStore(store);
+  notifyMessagesChanged();
+  return notice;
+}
+
 export async function trackWebsiteEvent(
   eventType: WebsiteEventType,
   pagePath: string,
@@ -581,165 +921,257 @@ export async function uploadEquipmentPhoto(
   return { imageUrl: dataUrl, remoteUploaded: false };
 }
 
-const VISITOR_THREAD_KEY = 'ac_visitor_thread_id';
-const READ_BROADCASTS_KEY = 'ac_read_broadcast_ids_v1';
 
-export function getOrCreateVisitorThreadId(): string {
-  try {
-    const existing = localStorage.getItem(VISITOR_THREAD_KEY);
-    if (existing) return existing;
-    const generated = `visitor-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    localStorage.setItem(VISITOR_THREAD_KEY, generated);
-    return generated;
-  } catch {
-    return 'visitor-local';
-  }
+function mapSiteMessageRow(row: Record<string, any>): SiteMessage {
+  return {
+    id: String(row.id),
+    threadId: String(row.thread_id || ''),
+    senderKind: row.sender_kind === 'ADMIN' ? 'ADMIN' : 'USER',
+    senderName: row.sender_name || 'AFRICANS CHEMICAL',
+    senderContact: row.sender_contact || '',
+    recipientTarget: row.recipient_target || 'ALL_USERS',
+    body: row.body || '',
+    isReadByUser: Boolean(row.is_read_by_user),
+    isReadByAdmin: Boolean(row.is_read_by_admin),
+    createdAt: row.created_at || new Date().toISOString(),
+  };
 }
 
-export function getReadBroadcastIds(): string[] {
-  try {
-    const raw = localStorage.getItem(READ_BROADCASTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function notifyMessagesChanged(): void {
+function notifyMessagesChanged(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('ac-messages-updated'));
   }
 }
 
-export async function sendUserSiteMessage(params: {
-  threadId: string;
-  senderName: string;
-  senderContact: string;
+const READ_NOTICE_KEY_PREFIX = 'ac_read_notice_ids_v2:';
+
+function getLocalReadNoticeIds(userId: string | null): string[] {
+  try {
+    const raw = localStorage.getItem(READ_NOTICE_KEY_PREFIX + (userId || 'visitor'));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchAdminSiteMessages(): Promise<SiteMessage[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('site_messages')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => mapSiteMessageRow(row));
+  }
+  return loadStore().siteMessages
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function fetchAdminCustomerProfiles(): Promise<CustomerProfile[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('customer_profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => ({
+      id: String(row.id),
+      fullName: row.full_name || '',
+      email: row.email || '',
+      phone: row.phone || '',
+      organization: row.organization || '',
+      accountStatus: row.account_status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+      createdAt: row.created_at || new Date().toISOString(),
+    }));
+  }
+  return loadStore().customerProfiles;
+}
+
+export async function fetchPublicNotifications(userId: string | null): Promise<SiteMessage[]> {
+  if (isSupabaseConfigured && supabase) {
+    let query = supabase
+      .from('site_messages')
+      .select('*')
+      .eq('sender_kind', 'ADMIN')
+      .order('created_at', { ascending: false });
+    query = userId
+      ? query.in('recipient_target', ['ALL_USERS', `USER:${userId}`])
+      : query.eq('recipient_target', 'ALL_USERS');
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+
+    let readIds = new Set<string>();
+    if (userId) {
+      const { data: reads, error: readsError } = await supabase
+        .from('site_message_reads')
+        .select('message_id')
+        .eq('user_id', userId);
+      if (readsError) throw new Error(readsError.message);
+      readIds = new Set((reads || []).map((row) => String(row.message_id)));
+    }
+
+    return (data || []).map((row) => ({
+      ...mapSiteMessageRow(row),
+      isReadByUser: readIds.has(String(row.id)),
+    }));
+  }
+
+  const store = loadStore();
+  const readIds = new Set(getLocalReadNoticeIds(userId));
+  return store.siteMessages
+    .filter((message) =>
+      message.senderKind === 'ADMIN' &&
+      (message.recipientTarget === 'ALL_USERS' ||
+        (userId && message.recipientTarget === `USER:${userId}`)),
+    )
+    .map((message) => ({ ...message, isReadByUser: readIds.has(message.id) }))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function markPublicNoticeRead(
+  messageId: string,
+  userId: string | null,
+): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    if (!userId) return;
+    const { error } = await supabase
+      .from('site_message_reads')
+      .upsert(
+        { message_id: messageId, user_id: userId, read_at: new Date().toISOString() },
+        { onConflict: 'message_id,user_id', ignoreDuplicates: true },
+      );
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  try {
+    const key = READ_NOTICE_KEY_PREFIX + (userId || 'visitor');
+    const existing = getLocalReadNoticeIds(userId);
+    localStorage.setItem(key, JSON.stringify(Array.from(new Set([...existing, messageId]))));
+  } catch {
+    // Local read receipts are a best-effort preview fallback.
+  }
+}
+
+export async function submitCustomerFeedback(params: {
+  customerId: string;
+  fullName: string;
+  email: string;
+  phone: string;
   body: string;
 }): Promise<SiteMessage> {
+  const body = params.body.trim();
+  if (!params.customerId || body.length < 3 || body.length > 2000) throw new Error('Feedback must contain between 3 and 2,000 characters.');
+  const senderContact = [params.email, params.phone].filter(Boolean).join(' · ');
+  if (isSupabaseConfigured && supabase) {
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError) throw new Error(authError.message);
+    if (authData.user?.id !== params.customerId) throw new Error('Sign in to your customer account before sending feedback.');
+    const { data, error } = await supabase.from('site_messages').insert({
+      thread_id: params.customerId,
+      sender_kind: 'USER',
+      sender_name: params.fullName,
+      sender_contact: senderContact,
+      recipient_target: 'ADMIN',
+      body,
+      is_read_by_user: true,
+      is_read_by_admin: false,
+    }).select('*').single();
+    if (error) throw new Error(error.message);
+    const mapped = mapSiteMessageRow(data);
+    notifyMessagesChanged();
+    return mapped;
+  }
+  const store = loadStore();
+  const profile = store.customerProfiles.find((entry) => entry.id === params.customerId && entry.accountStatus === 'ACTIVE');
+  if (!profile) throw new Error('An active customer account is required to send feedback.');
   const created: SiteMessage = {
-    id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    threadId: params.threadId,
+    id: `feedback-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    threadId: profile.id,
     senderKind: 'USER',
-    senderName: params.senderName.trim() || 'Website Visitor',
-    senderContact: params.senderContact.trim(),
+    senderName: profile.fullName,
+    senderContact: [profile.email, profile.phone].filter(Boolean).join(' · '),
     recipientTarget: 'ADMIN',
-    body: params.body.trim(),
+    body,
     isReadByUser: true,
     isReadByAdmin: false,
     createdAt: new Date().toISOString(),
   };
-
-  if (isSupabaseConfigured && supabase) {
-    await supabase.from('site_messages').insert({
-      thread_id: created.threadId,
-      sender_kind: 'USER',
-      sender_name: created.senderName,
-      sender_contact: created.senderContact,
-      recipient_target: 'ADMIN',
-      body: created.body,
-      is_read_by_user: true,
-      is_read_by_admin: false,
-    });
-  }
-
-  const store = loadStore();
-  store.siteMessages = [...store.siteMessages, created];
+  store.siteMessages = [created, ...store.siteMessages];
   saveStore(store);
   notifyMessagesChanged();
   return created;
+}
+
+export async function markAdminFeedbackRead(messageId: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('site_messages').update({ is_read_by_admin: true })
+      .eq('id', messageId).eq('sender_kind', 'USER').eq('recipient_target', 'ADMIN');
+    if (error) throw new Error(error.message);
+    notifyMessagesChanged();
+    return;
+  }
+  const store = loadStore();
+  store.siteMessages = store.siteMessages.map((message) => message.id === messageId && message.senderKind === 'USER'
+    ? { ...message, isReadByAdmin: true } : message);
+  saveStore(store);
+  notifyMessagesChanged();
 }
 
 export async function sendAdminSiteMessage(params: {
-  threadId: string;
-  recipientTarget: string; // 'ALL_USERS' or target threadId
+  recipientTarget: string;
   senderName: string;
   body: string;
 }): Promise<SiteMessage> {
-  const created: SiteMessage = {
-    id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    threadId: params.recipientTarget === 'ALL_USERS' ? 'broadcast' : params.threadId,
-    senderKind: 'ADMIN',
-    senderName: params.senderName || 'AFRICANS CHEMICAL',
-    senderContact: '',
-    recipientTarget: params.recipientTarget,
-    body: params.body.trim(),
-    isReadByUser: false,
-    isReadByAdmin: true,
-    createdAt: new Date().toISOString(),
-  };
-
-  if (isSupabaseConfigured && supabase) {
-    await supabase.from('site_messages').insert({
-      thread_id: created.threadId,
-      sender_kind: 'ADMIN',
-      sender_name: created.senderName,
-      sender_contact: '',
-      recipient_target: created.recipientTarget,
-      body: created.body,
-      is_read_by_user: false,
-      is_read_by_admin: true,
-    });
+  const target = params.recipientTarget.trim();
+  if (target !== 'ALL_USERS' && !/^USER:[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(target)) {
+    throw new Error('Choose all customers or one registered customer.');
+  }
+  const body = params.body.trim();
+  if (body.length < 2 || body.length > 2000) {
+    throw new Error('Notification must be between 2 and 2,000 characters.');
   }
 
+  const createdAt = new Date().toISOString();
+  if (isSupabaseConfigured && supabase) {
+    const recipientId = target === 'ALL_USERS' ? null : target.slice(5);
+    const { data, error } = await supabase
+      .from('site_messages')
+      .insert({
+        thread_id: recipientId || 'broadcast',
+        sender_kind: 'ADMIN',
+        sender_name: params.senderName.trim() || 'AFRICANS CHEMICAL',
+        sender_contact: '',
+        recipient_target: target,
+        body,
+        is_read_by_user: false,
+        is_read_by_admin: true,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    const mapped = mapSiteMessageRow(data);
+    notifyMessagesChanged();
+    return mapped;
+  }
+
+  const created: SiteMessage = {
+    id: `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    threadId: target === 'ALL_USERS' ? 'broadcast' : target.slice(5),
+    senderKind: 'ADMIN',
+    senderName: params.senderName.trim() || 'AFRICANS CHEMICAL',
+    senderContact: '',
+    recipientTarget: target,
+    body,
+    isReadByUser: false,
+    isReadByAdmin: true,
+    createdAt,
+  };
   const store = loadStore();
-  store.siteMessages = store.siteMessages.map((m) =>
-    m.threadId === params.threadId && m.senderKind === 'USER'
-      ? { ...m, isReadByAdmin: true }
-      : m,
-  );
-  store.siteMessages = [...store.siteMessages, created];
+  store.siteMessages = [created, ...store.siteMessages.filter((m) => m.senderKind === 'ADMIN')];
   saveStore(store);
   notifyMessagesChanged();
   return created;
-}
-
-export function markThreadReadByUser(threadId: string): void {
-  const store = loadStore();
-  const broadcastIds = store.siteMessages
-    .filter((m) => m.recipientTarget === 'ALL_USERS')
-    .map((m) => m.id);
-  try {
-    const existing = getReadBroadcastIds();
-    const merged = Array.from(new Set([...existing, ...broadcastIds]));
-    localStorage.setItem(READ_BROADCASTS_KEY, JSON.stringify(merged));
-  } catch {
-    // Ignore storage quota issues
-  }
-
-  let changed = false;
-  const nextMessages = store.siteMessages.map((m) => {
-    if (
-      m.senderKind === 'ADMIN' &&
-      (m.threadId === threadId || m.recipientTarget === threadId) &&
-      !m.isReadByUser
-    ) {
-      changed = true;
-      return { ...m, isReadByUser: true };
-    }
-    return m;
-  });
-
-  if (changed) {
-    saveStore({ ...store, siteMessages: nextMessages });
-  }
-  notifyMessagesChanged();
-}
-
-export function markThreadReadByAdmin(threadId: string): void {
-  const store = loadStore();
-  let changed = false;
-  const nextMessages = store.siteMessages.map((m) => {
-    if (m.threadId === threadId && m.senderKind === 'USER' && !m.isReadByAdmin) {
-      changed = true;
-      return { ...m, isReadByAdmin: true };
-    }
-    return m;
-  });
-  if (changed) {
-    saveStore({ ...store, siteMessages: nextMessages });
-    notifyMessagesChanged();
-  }
 }

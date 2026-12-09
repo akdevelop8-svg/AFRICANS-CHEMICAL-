@@ -233,14 +233,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase.rpc('resolve_login_email', {
-        login_identifier: trimmed,
+        p_identifier: trimmed,
       });
       if (!error && typeof data === 'string' && data.includes('@')) {
         return data.toLowerCase();
       }
       const { data: fallbackData, error: fallbackErr } = await supabase.rpc(
         'resolve_staff_login_email',
-        { login_identifier: trimmed },
+        { p_identifier: trimmed },
       );
       if (
         !fallbackErr &&
@@ -546,25 +546,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,
         password: input.password,
+        options: {
+          data: {
+            account_type: 'customer',
+            full_name: input.fullName.trim(),
+            phone: input.phone.trim(),
+            organization: input.organization.trim(),
+          },
+        },
       });
       if (error || !data.user) {
         setCustomerError(error?.message || 'Registration failed.');
         return false;
       }
-      const { error: profileErr } = await supabase
-        .from('customer_profiles')
-        .insert({
-          id: data.user.id,
-          full_name: input.fullName.trim(),
-          email: normalizedEmail,
-          phone: input.phone.trim(),
-          organization: input.organization.trim(),
-          account_status: 'ACTIVE',
-        });
-      if (profileErr) {
-        setCustomerError(profileErr.message);
+
+      // Supabase creates the customer_profiles row from trusted Auth metadata
+      // in migration 010. Do not fake an authenticated client session.
+      if (!data.session) {
+        setCustomerError(
+          'Instant registration is not enabled in Supabase yet. Turn OFF Authentication > Sign In / Providers > Email > Confirm email, then register again. No Admin approval or OAuth provider is used.',
+        );
         return false;
       }
+
       const created: CustomerProfile = {
         id: data.user.id,
         fullName: input.fullName.trim(),

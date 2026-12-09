@@ -5,14 +5,12 @@ import {
   MapPin,
   Menu,
   Moon,
-  ShoppingCart,
   Sun,
   User,
   X,
 } from 'lucide-react';
 import { PublicNotificationInbox } from './PublicNotificationInbox';
 import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { fetchPublicCatalog, trackWebsiteEvent } from '../services/dataService';
@@ -27,7 +25,6 @@ export function PublicLayout() {
   const { language, setLanguage, toggleLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const { user, customer } = useAuth();
-  const { totalCount } = useCart();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [settings, setSettings] = useState<CompanySettings>(INITIAL_COMPANY_SETTINGS);
@@ -156,17 +153,6 @@ export function PublicLayout() {
           <div className="flex shrink-0 items-center gap-2">
             <PublicNotificationInbox variant="header" />
 
-            <Link
-              to="/cart"
-              aria-label={`${t.nav.cart} (${totalCount})`}
-              className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-navy-900 shadow-xs transition-colors hover:border-navy-800 hover:bg-navy-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              <ShoppingCart className="h-4.5 w-4.5" aria-hidden="true" />
-              <span className="ml-1.5 font-mono text-xs font-bold tabular-nums text-brand-green-700 dark:text-brand-green-400">
-                {totalCount}
-              </span>
-            </Link>
-
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
@@ -272,14 +258,6 @@ export function PublicLayout() {
                     </Link>
                   </li>
                 ))}
-                <li>
-                  <Link
-                    to="/cart"
-                    className="text-slate-300 transition-colors hover:text-white"
-                  >
-                    {t.nav.cart}
-                  </Link>
-                </li>
               </ul>
             </div>
 

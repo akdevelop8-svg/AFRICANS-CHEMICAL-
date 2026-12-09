@@ -240,9 +240,13 @@ export function validateEquipmentForPublication(
     nameEn: string;
     nameAm: string;
     categoryId: string;
+    categoryEn?: string;
+    categoryAm?: string;
     imageUrl: string;
     descriptionEn: string;
+    descriptionAm?: string;
     fullDescriptionEn?: string;
+    fullDescriptionAm?: string;
     priceEtb: number | null;
     availability: string;
     publicationConfirmed?: boolean;
@@ -261,10 +265,16 @@ export function validateEquipmentForPublication(
 
   const hasName =
     item.nameEn.trim().length >= 2 && item.nameAm.trim().length >= 2;
-  const hasCategory = item.categoryId.trim().length > 0;
+  const hasCategory =
+    (item.categoryEn || '').trim().length >= 2 ||
+    (item.categoryAm || '').trim().length >= 2;
   const hasUniqueImage = normalizedImg.length > 0 && duplicate === null;
-  const hasShortDesc = item.descriptionEn.trim().length >= 10;
-  const hasFullDesc = (item.fullDescriptionEn || '').trim().length >= 20;
+  const hasShortDesc =
+    item.descriptionEn.trim().length >= 10 ||
+    (item.descriptionAm || '').trim().length >= 10;
+  const hasFullDesc =
+    (item.fullDescriptionEn || '').trim().length >= 20 ||
+    (item.fullDescriptionAm || '').trim().length >= 20;
   const hasValidPrice =
     item.priceEtb !== null && Number.isFinite(item.priceEtb) && item.priceEtb > 0;
   const hasAvailability = ['IN_STOCK', 'MADE_TO_ORDER', 'OUT_OF_STOCK'].includes(
@@ -284,7 +294,7 @@ export function validateEquipmentForPublication(
       key: 'category',
       label: 'Equipment Category',
       passed: hasCategory,
-      reasonIfFailed: 'Assign an active equipment category so visitors can filter this item.',
+      reasonIfFailed: 'Type a category name in English or Amharic.',
     },
     {
       key: 'image',
@@ -298,14 +308,14 @@ export function validateEquipmentForPublication(
       key: 'shortDescription',
       label: 'Short Card Description',
       passed: hasShortDesc,
-      reasonIfFailed: 'Provide a concise card summary (at least 10 characters).',
+      reasonIfFailed: 'Provide a concise card summary in English OR Amharic (at least 10 characters).',
     },
     {
       key: 'fullDescription',
       label: 'Full Equipment Description & Details',
       passed: hasFullDesc,
       reasonIfFailed:
-        'Provide detailed product specifications/description (at least 20 characters).',
+        'Provide a detailed description in English OR Amharic (at least 20 characters).',
     },
     {
       key: 'price',

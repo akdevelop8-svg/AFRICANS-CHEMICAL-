@@ -1,6 +1,3 @@
--- Track on-hand stock separately from the customer's requested quantity.
--- NULL means the company is not tracking a fixed stock count (e.g. made-to-order).
-
 ALTER TABLE public.equipment_items
   ADD COLUMN IF NOT EXISTS stock_quantity INTEGER
   CHECK (stock_quantity IS NULL OR stock_quantity >= 0);

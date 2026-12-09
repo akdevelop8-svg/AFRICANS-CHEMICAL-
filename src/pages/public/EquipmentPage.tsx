@@ -1,64 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Info, Search, ShoppingCart } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Info, Search } from 'lucide-react';
 import { ResilientImage } from '../../components/ResilientImage';
-import { useAuth } from '../../context/AuthContext';
-import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { fetchPublicCatalog } from '../../services/dataService';
-import {
-  INITIAL_EQUIPMENT_CATEGORIES,
-  INITIAL_EQUIPMENT_ITEMS,
-} from '../../services/seedData';
-import type { EquipmentCategory, EquipmentItem } from '../../types/domain';
+import type { EquipmentItem } from '../../types/domain';
 
 export function EquipmentPage() {
   const { language, t } = useLanguage();
-  const { customer } = useAuth();
-  const { addItem, savePendingCartEquipment } = useCart();
-  const navigate = useNavigate();
-
-  const [items, setItems] = useState<EquipmentItem[]>(
-    INITIAL_EQUIPMENT_ITEMS.filter((e) => e.publicationStatus === 'PUBLISHED'),
-  );
-  const [categories, setCategories] = useState<EquipmentCategory[]>(
-    INITIAL_EQUIPMENT_CATEGORIES,
-  );
+  const [items, setItems] = useState<EquipmentItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [query, setQuery] = useState('');
-  const [addedId, setAddedId] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchPublicCatalog().then((res) => {
       setItems(res.equipmentItems);
-      setCategories(res.equipmentCategories);
     });
   }, []);
+
+  const categoryNames = useMemo(
+    () => Array.from(new Set(items.map((item) => (language === 'am' ? item.categoryAm || item.categoryEn : item.categoryEn || item.categoryAm).trim()).filter(Boolean))).sort(),
+    [items, language],
+  );
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((item) => {
-      const catMatch =
-        selectedCategory === 'ALL' || item.categoryId === selectedCategory;
+      const itemCategory = (language === 'am' ? item.categoryAm || item.categoryEn : item.categoryEn || item.categoryAm).trim();
+      const catMatch = selectedCategory === 'ALL' || itemCategory === selectedCategory;
       if (!catMatch) return false;
       if (!q) return true;
       const text = `${item.nameEn} ${item.nameAm} ${item.sku} ${item.descriptionEn} ${item.descriptionAm}`.toLowerCase();
       return text.includes(q);
     });
-  }, [items, selectedCategory, query]);
-
-  const handleAdd = (item: EquipmentItem) => {
-    if (!customer) {
-      savePendingCartEquipment(item.id);
-      navigate('/login?next=/checkout');
-      return;
-    }
-    const ok = addItem(item, 1);
-    if (ok) {
-      setAddedId(item.id);
-      setTimeout(() => setAddedId(null), 1600);
-    }
-  };
+  }, [items, selectedCategory, query, language]);
 
   return (
     <div className="bg-white dark:bg-slate-950">
@@ -96,18 +71,18 @@ export function EquipmentPage() {
             >
               {t.equipment.allCategories}
             </button>
-            {categories.map((cat) => (
+            {categoryNames.map((categoryName) => (
               <button
-                key={cat.id}
+                key={categoryName}
                 type="button"
-                onClick={() => setSelectedCategory(cat.id)}
+                onClick={() => setSelectedCategory(categoryName)}
                 className={`min-h-[38px] rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
-                  selectedCategory === cat.id
+                  selectedCategory === categoryName
                     ? 'bg-navy-900 text-white dark:bg-brand-green-600'
                     : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
                 }`}
               >
-                {language === 'am' ? cat.nameAm : cat.nameEn}
+                {categoryName}
               </button>
             ))}
           </div>
@@ -151,7 +126,7 @@ export function EquipmentPage() {
                 <div className="flex flex-1 flex-col p-3.5 sm:p-5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="truncate font-semibold text-brand-green-700 dark:text-brand-green-400">
-                      {language === 'am' ? item.categoryAm : item.categoryEn}
+                      {language === 'am' ? item.categoryAm || item.categoryEn : item.categoryEn || item.categoryAm}
                     </span>
                     <span className="hidden font-mono text-slate-500 dark:text-slate-400 sm:inline">
                       {item.sku}
@@ -163,7 +138,7 @@ export function EquipmentPage() {
                     </Link>
                   </h2>
                   <p className="mt-2 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                    {language === 'am' ? item.descriptionAm : item.descriptionEn}
+                    {language === 'am' ? item.descriptionAm || item.descriptionEn : item.descriptionEn || item.descriptionAm}
                   </p>
 
                   <div className="mt-4 flex flex-wrap items-baseline justify-between gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
@@ -176,6 +151,11 @@ export function EquipmentPage() {
                           ? `${item.priceEtb.toLocaleString()} ETB`
                           : '—'}
                       </span>
+                      {item.stockQuantity !== null && (
+                        <span className="mt-1 block text-[10px] text-slate-500 dark:text-slate-400">
+                          {language === 'am' ? `በክምችት ያለ፡ ${item.stockQuantity}` : `Available: ${item.stockQuantity}`}
+                        </span>
+                      )}
                     </div>
                     <span
                       className={`text-[11px] font-semibold ${
@@ -195,24 +175,12 @@ export function EquipmentPage() {
                     >
                       {t.equipment.viewDetails}
                     </Link>
-                    <button
-                      type="button"
-                      disabled={
-                        item.availability === 'OUT_OF_STOCK' ||
-                        item.priceEtb === null
-                      }
-                      onClick={() => handleAdd(item)}
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-brand-green-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-green-700 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
+                    <Link
+                      to={`/equipment/${item.id}`}
+                      className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-brand-green-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-green-700"
                     >
-                      <ShoppingCart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        {item.availability === 'OUT_OF_STOCK'
-                          ? t.equipment.unavailable
-                          : addedId === item.id
-                            ? t.equipment.addedToCart
-                            : t.equipment.addToCart}
-                      </span>
-                    </button>
+                      {t.equipment.viewDetails}
+                    </Link>
                   </div>
                 </div>
               </article>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
@@ -7,16 +7,12 @@ import {
   MapPin,
   MessageCircle,
   ShieldCheck,
-  ShoppingCart,
 } from 'lucide-react';
 import { ResilientImage } from '../../components/ResilientImage';
-import { useAuth } from '../../context/AuthContext';
-import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { fetchPublicCatalog } from '../../services/dataService';
 import {
   INITIAL_COMPANY_SETTINGS,
-  INITIAL_EQUIPMENT_ITEMS,
   INITIAL_WEBSITE_CONTENT,
 } from '../../services/seedData';
 import type {
@@ -27,16 +23,10 @@ import type {
 
 export function HomePage() {
   const { language, t } = useLanguage();
-  const { customer } = useAuth();
-  const { addItem, savePendingCartEquipment } = useCart();
-  const navigate = useNavigate();
 
   const [settings, setSettings] = useState<CompanySettings>(INITIAL_COMPANY_SETTINGS);
   const [cms, setCms] = useState<WebsiteContent>(INITIAL_WEBSITE_CONTENT);
-  const [equipment, setEquipment] = useState<EquipmentItem[]>(
-    INITIAL_EQUIPMENT_ITEMS.filter((e) => e.publicationStatus === 'PUBLISHED'),
-  );
-  const [addedId, setAddedId] = useState<string | null>(null);
+  const [equipment, setEquipment] = useState<EquipmentItem[]>([]);
   const [showMoreIntro, setShowMoreIntro] = useState(false);
 
   useEffect(() => {
@@ -46,19 +36,6 @@ export function HomePage() {
       setEquipment(res.equipmentItems);
     });
   }, []);
-
-  const handleQuickBuy = (item: EquipmentItem) => {
-    if (!customer) {
-      savePendingCartEquipment(item.id);
-      navigate('/login?next=/checkout');
-      return;
-    }
-    const ok = addItem(item, 1);
-    if (ok) {
-      setAddedId(item.id);
-      setTimeout(() => setAddedId(null), 1600);
-    }
-  };
 
   const trustIcons = [ShieldCheck, MessageCircle, FileCheck2, Building2];
 
@@ -233,7 +210,7 @@ export function HomePage() {
                     </Link>
                   </h3>
                   <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                    {language === 'am' ? item.descriptionAm : item.descriptionEn}
+                    {language === 'am' ? item.descriptionAm || item.descriptionEn : item.descriptionEn || item.descriptionAm}
                   </p>
 
                   <div className="mt-3 flex flex-wrap items-baseline justify-between gap-1 border-t border-slate-100 pt-2.5 dark:border-slate-800">
@@ -247,29 +224,13 @@ export function HomePage() {
                     </span>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="mt-3">
                     <Link
                       to={`/equipment/${item.id}`}
-                      className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 px-2 text-xs font-semibold text-navy-900 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="inline-flex min-h-[36px] w-full items-center justify-center rounded-lg bg-brand-green-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-brand-green-700"
                     >
                       {t.equipment.viewDetails}
                     </Link>
-                    <button
-                      type="button"
-                      disabled={
-                        item.availability === 'OUT_OF_STOCK' ||
-                        item.priceEtb === null
-                      }
-                      onClick={() => handleQuickBuy(item)}
-                      className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg bg-brand-green-600 px-2 text-xs font-semibold text-white transition-colors hover:bg-brand-green-700 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
-                    >
-                      <ShoppingCart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        {addedId === item.id
-                          ? t.equipment.addedToCart
-                          : t.equipment.addToCart}
-                      </span>
-                    </button>
                   </div>
                 </div>
               </article>

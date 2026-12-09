@@ -4,17 +4,21 @@ import { AdminLayout, type AdminSectionKey } from '../../components/AdminLayout'
 import { useAuth } from '../../context/AuthContext';
 import {
   appendAuditLog,
+  fetchAdminEquipmentCommerce,
+  fetchAdminSiteMessages,
+  fetchAdminCustomerProfiles,
   loadStore,
-  markThreadReadByAdmin,
+  markAdminFeedbackRead,
   resetAnalyticsEvents,
   saveStore,
   sendAdminSiteMessage,
+  updateEquipmentOrderStatus,
+  upsertEquipmentItem,
   type AppStateStore,
 } from '../../services/dataService';
 import type {
   CompanySettings,
   CustomerProfile,
-  EquipmentCategory,
   EquipmentItem,
   EquipmentOrder,
   GeneralEnquiry,
@@ -61,6 +65,40 @@ export function AdminDashboardRouter() {
       window.removeEventListener('storage', syncMessages);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    let refreshing = false;
+    const refreshAdminData = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const [commerce, messages, customers] = await Promise.all([
+          fetchAdminEquipmentCommerce(),
+          fetchAdminSiteMessages(),
+          fetchAdminCustomerProfiles(),
+        ]);
+        if (!active) return;
+        setStore((current) => ({
+          ...current,
+          ...commerce,
+          siteMessages: messages,
+          customerProfiles: customers,
+        }));
+      } catch (error) {
+        console.error('Unable to refresh Admin dashboard data:', error);
+      } finally {
+        refreshing = false;
+      }
+    };
+    void refreshAdminData();
+    const poll = window.setInterval(() => void refreshAdminData(), 25000);
+    return () => {
+      active = false;
+      window.clearInterval(poll);
+    };
+  }, [user?.id]);
 
   if (loading) {
     return (
@@ -119,23 +157,26 @@ export function AdminDashboardRouter() {
     );
   };
 
-  const handleSaveEquipment = (item: EquipmentItem, isNew: boolean) => {
-    commitStore(
-      (prev) => ({
-        ...prev,
-        equipmentItems: isNew
-          ? [item, ...prev.equipmentItems]
-          : prev.equipmentItems.map((eq) => (eq.id === item.id ? item : eq)),
-      }),
-      {
-        name: isNew
-          ? 'CREATED_EQUIPMENT_ITEM'
-          : `EQUIPMENT_${item.publicationStatus}`,
-        entityType: 'equipment_items',
-        entityId: item.sku,
-        details: `${item.nameEn} (${item.publicationStatus})`,
-      },
-    );
+  const handleSaveEquipment = async (item: EquipmentItem, isNew: boolean) => {
+    try {
+      await upsertEquipmentItem(item);
+      commitStore(
+        (prev) => ({
+          ...prev,
+          equipmentItems: isNew
+            ? [item, ...prev.equipmentItems]
+            : prev.equipmentItems.map((eq) => (eq.id === item.id ? item : eq)),
+        }),
+        {
+          name: isNew ? 'CREATED_EQUIPMENT_ITEM' : `EQUIPMENT_${item.publicationStatus}`,
+          entityType: 'equipment_items',
+          entityId: item.sku,
+          details: `${item.nameEn} (${item.publicationStatus})`,
+        },
+      );
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to save equipment item.');
+    }
   };
 
   const handleSaveProduct = (product: InternalProduct, isNew: boolean) => {
@@ -169,28 +210,6 @@ export function AdminDashboardRouter() {
         name: isNew ? 'CREATED_INTERNAL_CATEGORY' : 'UPDATED_INTERNAL_CATEGORY',
         entityType: 'product_categories',
         entityId: category.code,
-        details: category.nameEn,
-      },
-    );
-  };
-
-  const handleSaveEquipmentCategory = (
-    category: EquipmentCategory,
-    isNew: boolean,
-  ) => {
-    commitStore(
-      (prev) => ({
-        ...prev,
-        equipmentCategories: isNew
-          ? [category, ...prev.equipmentCategories]
-          : prev.equipmentCategories.map((c) =>
-              c.id === category.id ? category : c,
-            ),
-      }),
-      {
-        name: isNew ? 'CREATED_EQUIPMENT_CATEGORY' : 'UPDATED_EQUIPMENT_CATEGORY',
-        entityType: 'equipment_categories',
-        entityId: category.slug,
         details: category.nameEn,
       },
     );
@@ -230,21 +249,41 @@ export function AdminDashboardRouter() {
     );
   };
 
-  const handleUpdateOrder = (order: EquipmentOrder) => {
-    commitStore(
-      (prev) => ({
-        ...prev,
-        equipmentOrders: prev.equipmentOrders.map((o) =>
-          o.id === order.id ? order : o,
-        ),
-      }),
-      {
-        name: 'UPDATED_EQUIPMENT_ORDER',
-        entityType: 'equipment_orders',
-        entityId: order.orderNumber,
-        details: `Updated order ${order.orderNumber} status to ${order.status}`,
-      },
-    );
+  const handleUpdateOrder = async (order: EquipmentOrder) => {
+    try {
+      const notice = await updateEquipmentOrderStatus(order.id, order.status);
+      commitStore(
+        (prev) => ({
+          ...prev,
+          equipmentOrders: prev.equipmentOrders.map((o) => o.id === order.id ? order : o),
+          siteMessages: notice ? [notice, ...prev.siteMessages.filter((message) => message.id !== notice.id)] : prev.siteMessages,
+        }),
+        {
+          name: 'UPDATED_EQUIPMENT_ORDER',
+          entityType: 'equipment_orders',
+          entityId: order.orderNumber,
+          details: `Updated order ${order.orderNumber} status to ${order.status}`,
+        },
+      );
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to update purchase request.');
+    }
+  };
+
+  const handleMarkFeedbackRead = async (messageId: string) => {
+    try {
+      await markAdminFeedbackRead(messageId);
+      setStore((prev) => {
+        const next = {
+          ...prev,
+          siteMessages: prev.siteMessages.map((message) => message.id === messageId ? { ...message, isReadByAdmin: true } : message),
+        };
+        saveStore(next);
+        return next;
+      });
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to mark feedback as reviewed.');
+    }
   };
 
   const handleSaveNews = (post: NewsPost, isNew: boolean) => {
@@ -321,26 +360,16 @@ export function AdminDashboardRouter() {
   };
 
   const handleAdminSendMessage = async (params: {
-    threadId: string;
     recipientTarget: string;
     senderName: string;
     body: string;
   }) => {
-    await sendAdminSiteMessage(params);
-    setStore(loadStore());
+    const created = await sendAdminSiteMessage(params);
+    setStore((current) => ({
+      ...current,
+      siteMessages: [created, ...current.siteMessages.filter((message) => message.id !== created.id)],
+    }));
   };
-
-  const handleMarkThreadRead = (threadId: string) => {
-    markThreadReadByAdmin(threadId);
-    setStore(loadStore());
-  };
-
-  const recentUserMessages = [...store.siteMessages]
-    .filter((m) => m.senderKind === 'USER')
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
 
   // Global search filter helper
   const q = globalSearch.trim().toLowerCase();
@@ -362,10 +391,8 @@ export function AdminDashboardRouter() {
         sdsNeedingReview: store.safetyDocuments.filter(
           (d) => d.status !== 'CURRENT',
         ).length,
-        unreadMessages: recentUserMessages.filter((m) => !m.isReadByAdmin).length,
+        unreadMessages: store.siteMessages.filter((message) => message.senderKind === 'USER' && !message.isReadByAdmin).length,
       }}
-      recentUserMessages={recentUserMessages}
-      onQuickReplyMessage={handleAdminSendMessage}
     >
       {section === 'overview' && (
         <AdminOverviewSection
@@ -401,7 +428,6 @@ export function AdminDashboardRouter() {
                 )
               : store.equipmentItems
           }
-          categories={store.equipmentCategories}
           onSaveItem={handleSaveEquipment}
         />
       )}
@@ -438,9 +464,7 @@ export function AdminDashboardRouter() {
       {section === 'categories' && (
         <AdminCategoriesSection
           role={user.role}
-          equipmentCategories={store.equipmentCategories}
           productCategories={store.productCategories}
-          onSaveEquipmentCategory={handleSaveEquipmentCategory}
           onSaveProductCategory={handleSaveProductCategory}
         />
       )}
@@ -458,6 +482,7 @@ export function AdminDashboardRouter() {
         <AdminOrdersSection
           role={user.role}
           orders={store.equipmentOrders}
+          customers={store.customerProfiles}
           onUpdateOrder={handleUpdateOrder}
         />
       )}
@@ -482,9 +507,10 @@ export function AdminDashboardRouter() {
       {section === 'messages' && (
         <AdminMessagesSection
           messages={store.siteMessages}
+          customers={store.customerProfiles}
           actorName={user.fullName}
           onSendMessage={handleAdminSendMessage}
-          onMarkThreadRead={handleMarkThreadRead}
+          onMarkFeedbackRead={handleMarkFeedbackRead}
         />
       )}
 

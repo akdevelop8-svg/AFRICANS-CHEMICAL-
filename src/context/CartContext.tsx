@@ -1,9 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { loadStore } from '../services/dataService';
+import { fetchPublicCatalog } from '../services/dataService';
 import type { CartItem, EquipmentItem } from '../types/domain';
 
 const CART_STORAGE_KEY = 'ac_equipment_cart_v1';
-const PENDING_CART_KEY = 'ac_pending_cart_eq';
 
 interface CartContextValue {
   items: CartItem[];
@@ -14,8 +13,6 @@ interface CartContextValue {
   updateQuantity: (equipmentId: string, quantity: number) => void;
   removeItem: (equipmentId: string) => void;
   clearCart: () => void;
-  savePendingCartEquipment: (equipmentId: string) => void;
-  consumePendingCartEquipment: () => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -40,9 +37,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items]);
 
-  const store = loadStore();
-  const publishedEquipment = store.equipmentItems.filter(
-    (e) => e.publicationStatus === 'PUBLISHED',
+  const [catalogItems, setCatalogItems] = useState<EquipmentItem[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    void fetchPublicCatalog()
+      .then((catalog) => {
+        if (mounted) setCatalogItems(catalog.equipmentItems);
+      })
+      .catch(() => {
+        if (mounted) setCatalogItems([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const publishedEquipment = catalogItems.filter(
+    (e) => e.publicationStatus === 'PUBLISHED' && e.isPublished,
   );
 
   const resolvedItems = items
@@ -67,10 +79,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const subtotalEtb = resolvedItems.reduce((sum, entry) => sum + entry.lineTotal, 0);
 
   const addItem = (equipment: EquipmentItem, quantity = 1): boolean => {
+    const currentQuantity = items.find((item) => item.equipmentId === equipment.id)?.quantity ?? 0;
+    const allowedQuantity = Math.min(99, equipment.stockQuantity ?? 99);
     if (
       equipment.publicationStatus !== 'PUBLISHED' ||
       equipment.availability === 'OUT_OF_STOCK' ||
-      equipment.priceEtb === null
+      equipment.priceEtb === null ||
+      equipment.stockQuantity === 0 ||
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      currentQuantity + quantity > allowedQuantity
     ) {
       return false;
     }
@@ -89,40 +107,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const savePendingCartEquipment = (equipmentId: string) => {
-    try {
-      sessionStorage.setItem(PENDING_CART_KEY, equipmentId);
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const consumePendingCartEquipment = () => {
-    try {
-      const pendingId = sessionStorage.getItem(PENDING_CART_KEY);
-      if (!pendingId) return;
-      sessionStorage.removeItem(PENDING_CART_KEY);
-      const latestStore = loadStore();
-      const target = latestStore.equipmentItems.find(
-        (e) => e.id === pendingId && e.publicationStatus === 'PUBLISHED',
-      );
-      if (target) {
-        addItem(target, 1);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  };
 
   const updateQuantity = (equipmentId: string, quantity: number) => {
-    if (quantity <= 0) {
+    const product = publishedEquipment.find((item) => item.id === equipmentId);
+    const maximum = Math.min(99, product?.stockQuantity ?? 99);
+    const nextQuantity = Math.min(maximum, Math.floor(quantity));
+    if (nextQuantity <= 0) {
       removeItem(equipmentId);
       return;
     }
     setItems((prev) =>
       prev.map((i) =>
         i.equipmentId === equipmentId
-          ? { ...i, quantity: Math.min(99, quantity) }
+          ? { ...i, quantity: nextQuantity }
           : i,
       ),
     );
@@ -145,8 +142,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         updateQuantity,
         removeItem,
         clearCart,
-        savePendingCartEquipment,
-        consumePendingCartEquipment,
       }}
     >
       {children}

@@ -18,7 +18,6 @@ import { uploadEquipmentPhoto } from '../../services/dataService';
 import type {
   AppRole,
   EquipmentAvailability,
-  EquipmentCategory,
   EquipmentItem,
   EquipmentPublicationStatus,
 } from '../../types/domain';
@@ -35,7 +34,6 @@ interface AdminEquipmentManagerSectionProps {
   role: AppRole;
   actorName: string;
   items: EquipmentItem[];
-  categories: EquipmentCategory[];
   onSaveItem: (item: EquipmentItem, isNew: boolean) => void;
 }
 
@@ -43,7 +41,6 @@ export function AdminEquipmentManagerSection({
   role,
   actorName,
   items,
-  categories,
   onSaveItem,
 }: AdminEquipmentManagerSectionProps) {
   const { language, t } = useLanguage();
@@ -81,17 +78,16 @@ export function AdminEquipmentManagerSection({
   }, [editing, otherActiveItems]);
 
   const openCreateModal = () => {
-    const firstCat = categories[0];
     setUploadError(null);
     setIsNew(true);
     setEditing({
-      id: `eq-${Date.now()}`,
+      id: crypto.randomUUID(),
       sku: `EQ-AC-${Math.floor(110 + Math.random() * 800)}`,
       nameEn: '',
       nameAm: '',
-      categoryId: firstCat?.id || 'eq-cat-1',
-      categoryEn: firstCat?.nameEn || 'Mixing & Processing Hardware',
-      categoryAm: firstCat?.nameAm || 'የማደባለቂያ እና ማቀነባበሪያ መሣሪያዎች',
+      categoryId: '',
+      categoryEn: '',
+      categoryAm: '',
       descriptionEn: '',
       descriptionAm: '',
       fullDescriptionEn: '',
@@ -100,6 +96,7 @@ export function AdminEquipmentManagerSection({
       specificationsAm: '',
       imageUrl: '',
       priceEtb: null,
+      stockQuantity: null,
       availability: 'IN_STOCK',
       publicationStatus: 'DRAFT',
       publicationConfirmed: false,
@@ -216,11 +213,12 @@ export function AdminEquipmentManagerSection({
       }
     }
 
-    const cat = categories.find((c) => c.id === editing.categoryId);
+    const categoryName = editing.categoryEn.trim() || editing.categoryAm.trim();
     const enriched: EquipmentItem = {
       ...editing,
-      categoryEn: cat?.nameEn || editing.categoryEn,
-      categoryAm: cat?.nameAm || editing.categoryAm,
+      categoryId: '',
+      categoryEn: categoryName,
+      categoryAm: categoryName,
     };
     onSaveItem(applyActorMetadata(enriched, targetStatus), isNew);
     setEditing(null);
@@ -330,7 +328,7 @@ export function AdminEquipmentManagerSection({
               <div>
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="truncate font-mono font-semibold text-slate-500 dark:text-slate-400">
-                    {item.sku} · {item.categoryEn}
+                    {item.sku} · {item.categoryEn || item.categoryAm}
                   </span>
                   <span
                     className={`shrink-0 font-mono font-bold ${
@@ -355,6 +353,7 @@ export function AdminEquipmentManagerSection({
                     : 'No price configured'}{' '}
                   <span className="font-sans font-normal text-slate-500 dark:text-slate-400">
                     · {t.equipment.availabilityLabels[item.availability]}
+                    {item.stockQuantity !== null ? ` · Qty: ${item.stockQuantity}` : ''}
                   </span>
                 </p>
                 {item.publishedByName && (
@@ -428,11 +427,17 @@ export function AdminEquipmentManagerSection({
                     {item.publicationStatus !== 'ARCHIVED' && (
                       <button
                         type="button"
-                        onClick={() => handleStatusChange(item, 'ARCHIVED')}
-                        aria-label={`Archive ${item.nameEn}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                        onClick={() => {
+                          const prompt = language === 'am'
+                            ? 'ይህን እቃ ከድረ-ገጹ ላይ ማስወገድ ይፈልጋሉ? የቀድሞ ትእዛዞች እንዳይጎዱ መዝገቡ ይጠበቃል።'
+                            : 'Remove this listing from the website? Its record will be preserved for existing order history.';
+                          if (window.confirm(prompt)) handleStatusChange(item, 'ARCHIVED');
+                        }}
+                        aria-label={`Remove ${item.nameEn} from website`}
+                        className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
                       >
                         <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{language === 'am' ? 'ከድረ-ገጹ አስወግድ' : 'Remove from website'}</span>
                       </button>
                     )}
                   </>
@@ -542,21 +547,16 @@ export function AdminEquipmentManagerSection({
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Equipment Category *
+                  Category Name * (type freely)
                 </label>
-                <select
-                  value={editing.categoryId}
-                  onChange={(e) =>
-                    setEditing({ ...editing, categoryId: e.target.value })
-                  }
+                <input
+                  type="text"
+                  required
+                  value={editing.categoryEn || editing.categoryAm}
+                  onChange={(e) => setEditing({ ...editing, categoryId: '', categoryEn: e.target.value, categoryAm: e.target.value })}
+                  placeholder="Enter a category name in English or Amharic"
                   className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nameEn}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -598,6 +598,25 @@ export function AdminEquipmentManagerSection({
                       ...editing,
                       priceEtb:
                         e.target.value === '' ? null : Number(e.target.value),
+                    })
+                  }
+                  className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Available Quantity (blank = not tracked)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={editing.stockQuantity ?? ''}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      stockQuantity:
+                        e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
                     })
                   }
                   className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -680,6 +699,12 @@ export function AdminEquipmentManagerSection({
                   placeholder="e.g. 200L 304 Stainless Steel · 2.2 kW"
                   className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Detailed Description (Amharic)
+                </label>
+                <textarea rows={2} value={editing.fullDescriptionAm} onChange={(e) => setEditing({ ...editing, fullDescriptionAm: e.target.value })} className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
               </div>
             </div>
 

@@ -223,6 +223,7 @@ test('Dashboard metrics and analytics summary aggregate only real events without
       specificationsAm: '500 ሊትር',
       imageUrl: '/img.jpg',
       priceEtb: 45000,
+      stockQuantity: null,
       availability: 'IN_STOCK',
       publicationStatus: 'PUBLISHED',
       isPublished: true,
