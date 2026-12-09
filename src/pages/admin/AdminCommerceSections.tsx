@@ -518,7 +518,7 @@ export function AdminOrdersSection({
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                    {order.customerName} · {order.customerEmail} ·{' '}
+                    {order.customerName}{order.customerEmail ? ` · ${order.customerEmail}` : ''} ·{' '}
                     <span className="font-mono">{order.customerPhone}</span>
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
