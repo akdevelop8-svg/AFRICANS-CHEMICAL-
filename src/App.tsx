@@ -30,7 +30,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowStartupLoader(false), 1800);
+    const timer = window.setTimeout(() => setShowStartupLoader(false), 8000);
     return () => window.clearTimeout(timer);
   }, []);
 
