@@ -233,14 +233,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase.rpc('resolve_login_email', {
-        login_identifier: trimmed,
+        p_identifier: trimmed,
       });
       if (!error && typeof data === 'string' && data.includes('@')) {
         return data.toLowerCase();
       }
       const { data: fallbackData, error: fallbackErr } = await supabase.rpc(
         'resolve_staff_login_email',
-        { login_identifier: trimmed },
+        { p_identifier: trimmed },
       );
       if (
         !fallbackErr &&
