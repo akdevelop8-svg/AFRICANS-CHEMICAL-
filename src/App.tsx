@@ -3,13 +3,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import { PublicLayout } from './components/PublicLayout';
 import { AuthProvider } from './context/AuthContext';
-import { CartProvider } from './context/CartContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AdminDashboardRouter } from './pages/admin/AdminDashboardRouter';
 import { AboutPage } from './pages/public/AboutPage';
-import { CartPage } from './pages/public/CartPage';
-import { CheckoutPage } from './pages/public/CheckoutPage';
 import { ContactPage } from './pages/public/ContactPage';
 import {
   CustomerAccountPage,
@@ -34,7 +31,6 @@ export default function App() {
     <ThemeProvider>
       <LanguageProvider>
         <AuthProvider>
-          <CartProvider>
             {mapQuotaError && (
               <div
                 role="alert"
@@ -55,8 +51,8 @@ export default function App() {
                   <Route path="/services" element={<Navigate to="/" replace />} />
                   <Route path="/equipment" element={<EquipmentPage />} />
                   <Route path="/equipment/:id" element={<EquipmentDetailPage />} />
-                  <Route path="/cart" element={<CartPage />} />
-                  <Route path="/checkout" element={<CheckoutPage />} />
+                  <Route path="/cart" element={<Navigate to="/equipment" replace />} />
+                  <Route path="/checkout" element={<Navigate to="/equipment" replace />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<CustomerRegisterPage />} />
                   <Route path="/account" element={<CustomerAccountPage />} />
@@ -70,7 +66,6 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </BrowserRouter>
-          </CartProvider>
         </AuthProvider>
       </LanguageProvider>
     </ThemeProvider>
