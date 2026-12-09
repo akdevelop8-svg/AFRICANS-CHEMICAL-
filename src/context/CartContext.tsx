@@ -3,7 +3,6 @@ import { fetchPublicCatalog } from '../services/dataService';
 import type { CartItem, EquipmentItem } from '../types/domain';
 
 const CART_STORAGE_KEY = 'ac_equipment_cart_v1';
-const PENDING_CART_KEY = 'ac_pending_cart_eq';
 
 interface CartContextValue {
   items: CartItem[];
@@ -80,10 +79,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const subtotalEtb = resolvedItems.reduce((sum, entry) => sum + entry.lineTotal, 0);
 
   const addItem = (equipment: EquipmentItem, quantity = 1): boolean => {
+    const currentQuantity = items.find((item) => item.equipmentId === equipment.id)?.quantity ?? 0;
+    const allowedQuantity = Math.min(99, equipment.stockQuantity ?? 99);
     if (
       equipment.publicationStatus !== 'PUBLISHED' ||
       equipment.availability === 'OUT_OF_STOCK' ||
-      equipment.priceEtb === null
+      equipment.priceEtb === null ||
+      equipment.stockQuantity === 0 ||
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      currentQuantity + quantity > allowedQuantity
     ) {
       return false;
     }
@@ -104,14 +109,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
 
   const updateQuantity = (equipmentId: string, quantity: number) => {
-    if (quantity <= 0) {
+    const product = publishedEquipment.find((item) => item.id === equipmentId);
+    const maximum = Math.min(99, product?.stockQuantity ?? 99);
+    const nextQuantity = Math.min(maximum, Math.floor(quantity));
+    if (nextQuantity <= 0) {
       removeItem(equipmentId);
       return;
     }
     setItems((prev) =>
       prev.map((i) =>
         i.equipmentId === equipmentId
-          ? { ...i, quantity: Math.min(99, quantity) }
+          ? { ...i, quantity: nextQuantity }
           : i,
       ),
     );
