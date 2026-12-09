@@ -168,6 +168,11 @@ export function EquipmentPage() {
                           ? `${item.priceEtb.toLocaleString()} ETB`
                           : '—'}
                       </span>
+                      {item.stockQuantity !== null && (
+                        <span className="mt-1 block text-[10px] text-slate-500 dark:text-slate-400">
+                          {language === 'am' ? `በክምችት ያለ፡ ${item.stockQuantity}` : `Available: ${item.stockQuantity}`}
+                        </span>
+                      )}
                     </div>
                     <span
                       className={`text-[11px] font-semibold ${
@@ -191,6 +196,7 @@ export function EquipmentPage() {
                       type="button"
                       disabled={
                         item.availability === 'OUT_OF_STOCK' ||
+                        item.stockQuantity === 0 ||
                         item.priceEtb === null
                       }
                       onClick={() => handleAdd(item)}
