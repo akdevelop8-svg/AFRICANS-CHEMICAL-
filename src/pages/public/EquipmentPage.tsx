@@ -7,7 +7,6 @@ import { useLanguage } from '../../context/LanguageContext';
 import { fetchPublicCatalog } from '../../services/dataService';
 import {
   INITIAL_EQUIPMENT_CATEGORIES,
-  INITIAL_EQUIPMENT_ITEMS,
 } from '../../services/seedData';
 import type { EquipmentCategory, EquipmentItem } from '../../types/domain';
 
@@ -15,9 +14,7 @@ export function EquipmentPage() {
   const { language, t } = useLanguage();
   const { addItem } = useCart();
 
-  const [items, setItems] = useState<EquipmentItem[]>(
-    INITIAL_EQUIPMENT_ITEMS.filter((e) => e.publicationStatus === 'PUBLISHED'),
-  );
+  const [items, setItems] = useState<EquipmentItem[]>([]);
   const [categories, setCategories] = useState<EquipmentCategory[]>(
     INITIAL_EQUIPMENT_CATEGORIES,
   );
