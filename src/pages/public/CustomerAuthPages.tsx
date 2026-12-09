@@ -10,7 +10,6 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { loadStore } from '../../services/dataService';
@@ -28,7 +27,6 @@ export function LoginPage() {
     provisionPreviewOwner,
     clearAuthNotices,
   } = useAuth();
-  const { consumePendingCartEquipment } = useCart();
   const { language, t } = useLanguage();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -53,7 +51,7 @@ export function LoginPage() {
     if (user) {
       navigate('/admin', { replace: true });
     } else if (customer) {
-      consumePendingCartEquipment();
+      
       navigate(nextPath && !nextPath.startsWith('/admin') ? nextPath : '/account', {
         replace: true,
       });
@@ -73,7 +71,7 @@ export function LoginPage() {
 
     if (res.ok && res.redirectTo) {
       if (res.accountKind === 'CUSTOMER') {
-        consumePendingCartEquipment();
+        
       }
       navigate(res.redirectTo, { replace: true });
     }
@@ -281,7 +279,6 @@ export function LoginPage() {
 
 export function CustomerRegisterPage() {
   const { registerCustomer, customerError } = useAuth();
-  const { consumePendingCartEquipment } = useCart();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -304,7 +301,7 @@ export function CustomerRegisterPage() {
       password,
     });
     if (ok) {
-      consumePendingCartEquipment();
+      
       navigate(nextPath && !nextPath.startsWith('/admin') ? nextPath : '/account', {
         replace: true,
       });
