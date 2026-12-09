@@ -11,7 +11,7 @@ Bilingual (**Amharic** default / **English**) corporate website and secure inter
 ## Security & Governance Architecture
 
 - **Strict Public/Private Separation**: Public pages never fetch, display, or expose `internal_products`, `product_classifications`, `safety_documents`, or `activity_logs`. Public equipment pages fetch strictly `publication_status = 'PUBLISHED'` non-chemical industrial equipment.
-- **Equipment-Only Commerce**: Shopping cart, customer registration/login, checkout, and order tracking apply strictly to approved non-chemical industrial equipment. No chemical purchasing, chemical checkout, chemical quotations, or chemical formulations exist anywhere on the website.
+- **Equipment-Only Purchase Requests**: Visitors browse approved non-chemical equipment, add quantities to a cart, and submit contact details without creating an account. Staff see requests in the Admin dashboard and follow up by phone or text. No online payment is collected, and chemical procurement is outside this workflow.
 - **SDS-Backed Risk Governance**: Internal `LOW` / `MEDIUM` / `HIGH` risk summaries require an attached SDS document or formal GHS classification source and verification date—never inferred automatically from product names.
 - **5-Role RBAC**: Enforced in both the React application and PostgreSQL RLS policies for `OWNER`, `ADMIN`, `CONTENT_EDITOR`, `CATALOG_MANAGER`, and `VIEWER`.
 
@@ -42,6 +42,9 @@ Bilingual (**Amharic** default / **English**) corporate website and secure inter
    - `supabase/migrations/001_initial_schema.sql`
    - `supabase/migrations/002_rls_and_storage.sql`
    - `supabase/migrations/003_commerce_cms_analytics.sql`
+   - `supabase/migrations/004_security_map_workflow.sql`
+   - `supabase/migrations/005_site_messages.sql`
+   - `supabase/migrations/006_guest_equipment_purchase_requests.sql`
 3. Verify under **Storage** that:
    - Private bucket `safety-documents` (`public = false`, 10 MB limit) is active for internal SDS files.
    - Public bucket `equipment-media` (`public = true`, 5 MB limit) is active for published non-chemical equipment images.
@@ -58,3 +61,12 @@ Bilingual (**Amharic** default / **English**) corporate website and secure inter
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
 4. Add `vercel.json` (included) for clean SPA routing across public and `/admin/*` paths.
+
+
+## Guest Equipment Purchase Requests
+
+- Visitors can request published non-chemical equipment without registering or signing in.
+- The database re-checks every requested item against the current published equipment catalogue and calculates prices from database records, not browser-submitted prices.
+- Requests appear in the Admin dashboard. Authorized staff contact the customer by phone or text to confirm details.
+- No online payment is processed. Chemical products and chemical procurement are not part of this workflow.
+- Create the first staff account in Supabase Authentication, then create a matching `profiles` row and `user_roles` row with `OWNER` role. Never put the Supabase service-role key in a Vite/browser environment variable.
