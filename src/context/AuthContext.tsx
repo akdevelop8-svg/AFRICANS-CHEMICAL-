@@ -553,7 +553,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             phone: input.phone.trim(),
             organization: input.organization.trim(),
           },
-          emailRedirectTo: `${window.location.origin}/login`,
         },
       });
       if (error || !data.user) {
@@ -565,7 +564,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // in migration 010. Do not fake an authenticated client session.
       if (!data.session) {
         setCustomerError(
-          'Your account has been created. Confirm your email using the link we sent, then sign in. No Admin approval is required.',
+          'Instant registration is not enabled in Supabase yet. Turn OFF Authentication > Sign In / Providers > Email > Confirm email, then register again. No Admin approval or OAuth provider is used.',
         );
         return false;
       }
