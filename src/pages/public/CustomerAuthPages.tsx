@@ -22,7 +22,6 @@ export function LoginPage() {
     authError,
     authMessage,
     signInUnified,
-    requestPasswordReset,
     hasPreviewOwnerCredential,
     provisionPreviewOwner,
     clearAuthNotices,
@@ -168,7 +167,7 @@ export function LoginPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="pt-1">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                 <input
                   type="checkbox"
@@ -178,14 +177,6 @@ export function LoginPage() {
                 />
                 <span>{t.admin.rememberLabel}</span>
               </label>
-
-              <button
-                type="button"
-                onClick={() => void requestPasswordReset(identifier)}
-                className="text-xs font-semibold text-navy-800 hover:underline dark:text-sky-300"
-              >
-                {t.admin.forgotPassword}
-              </button>
             </div>
 
             <button
