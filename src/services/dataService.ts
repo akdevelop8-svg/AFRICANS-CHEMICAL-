@@ -281,6 +281,7 @@ export async function fetchPublicCatalog(): Promise<{
                 specificationsAm: row.specifications_am || '',
                 imageUrl: row.image_url,
                 priceEtb: row.price_etb ?? null,
+                stockQuantity: row.stock_quantity ?? null,
                 availability: row.availability || 'IN_STOCK',
                 publicationStatus: row.publication_status || 'PUBLISHED',
                 isPublished: row.publication_status === 'PUBLISHED',
