@@ -202,7 +202,7 @@ export interface EquipmentOrderItem {
 export interface EquipmentOrder {
   id: string;
   orderNumber: string;
-  customerId: string;
+  customerId: string | null;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
