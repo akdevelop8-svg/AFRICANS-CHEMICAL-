@@ -49,6 +49,7 @@ Bilingual (**Amharic** default / **English**) corporate website and secure inter
    - `supabase/migrations/007_allow_equipment_drafts.sql`
    - `supabase/migrations/008_equipment_stock_quantity.sql`
    - `supabase/migrations/009_harden_trigger_function_search_path.sql`
+   - `supabase/migrations/010_one_way_customer_notifications_and_auto_profiles.sql`
 3. Verify under **Storage** that:
    - Private bucket `safety-documents` (`public = false`, 10 MB limit) is active for internal SDS files.
    - Public bucket `equipment-media` (`public = true`, 5 MB limit) is active for published non-chemical equipment images.
@@ -65,6 +66,15 @@ Bilingual (**Amharic** default / **English**) corporate website and secure inter
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
 4. Add `vercel.json` (included) for clean SPA routing across public and `/admin/*` paths.
+
+
+
+## Customer Accounts & One-Way Notifications
+
+- Customers register with their name, email, phone, optional organization, and password. A database trigger creates their customer profile automatically; no Admin account approval is needed.
+- A customer signs in as a customer and can use customer-facing features such as browsing the public catalogue, placing permitted equipment requests, and viewing their own account/order history. Customer registration never creates a staff role and never grants access to the Admin workspace.
+- In-app notifications are sent only by authorized Admin/staff accounts. Admin can broadcast to all customers or target one registered customer. Customers can read and mark their own notifications; they cannot send messages or reply through the notification bell.
+- If Supabase Email Confirmations are enabled, users must confirm their email before the first sign-in. To allow immediate sign-in after registration, turn off **Authentication -> Providers -> Email -> Confirm email** in the Supabase Dashboard. This is an email-verification setting, not an Admin approval workflow.
 
 
 ## Guest Equipment Purchase Requests
