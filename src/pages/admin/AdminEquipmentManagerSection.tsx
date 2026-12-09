@@ -100,6 +100,7 @@ export function AdminEquipmentManagerSection({
       specificationsAm: '',
       imageUrl: '',
       priceEtb: null,
+      stockQuantity: null,
       availability: 'IN_STOCK',
       publicationStatus: 'DRAFT',
       publicationConfirmed: false,
@@ -598,6 +599,25 @@ export function AdminEquipmentManagerSection({
                       ...editing,
                       priceEtb:
                         e.target.value === '' ? null : Number(e.target.value),
+                    })
+                  }
+                  className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Available Quantity (blank = not tracked)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={editing.stockQuantity ?? ''}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      stockQuantity:
+                        e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))),
                     })
                   }
                   className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
