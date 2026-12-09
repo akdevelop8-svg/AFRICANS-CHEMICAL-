@@ -41,6 +41,7 @@ Bilingual (**Amharic** default / **English**) corporate website and secure inter
 2. Open the **SQL Editor** in your Supabase Dashboard and execute the migrations in order:
    - `supabase/migrations/001_initial_schema.sql`
    - `supabase/migrations/002_rls_and_storage.sql`
+   - `supabase/migrations/002b_extend_app_roles.sql`
    - `supabase/migrations/003_commerce_cms_analytics.sql`
    - `supabase/migrations/004_security_map_workflow.sql`
    - `supabase/migrations/005_site_messages.sql`
