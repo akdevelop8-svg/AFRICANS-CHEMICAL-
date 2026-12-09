@@ -522,6 +522,9 @@ export async function submitGuestEquipmentPurchaseRequest(params: {
         entry.priceEtb !== null,
     );
     if (!current) throw new Error('One of the selected equipment items is no longer available.');
+    if (current.stockQuantity !== null && requested.quantity > current.stockQuantity) {
+      throw new Error('Requested quantity exceeds current available stock.');
+    }
     return {
       ...requested,
       equipmentNameEn: current.nameEn,
@@ -570,6 +573,7 @@ function mapEquipmentRow(row: Record<string, any>): EquipmentItem {
     specificationsAm: row.specifications_am || '',
     imageUrl: row.image_url || '',
     priceEtb: row.price_etb === null ? null : Number(row.price_etb),
+    stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
     availability: row.availability || 'IN_STOCK',
     publicationStatus: row.publication_status || 'DRAFT',
     isPublished: Boolean(row.is_published),
@@ -666,6 +670,7 @@ export async function upsertEquipmentItem(item: EquipmentItem): Promise<void> {
     specifications_am: item.specificationsAm,
     image_url: item.imageUrl,
     price_etb: item.priceEtb,
+    stock_quantity: item.stockQuantity,
     availability: item.availability,
     publication_status: item.publicationStatus,
     is_published: item.publicationStatus === 'PUBLISHED',
