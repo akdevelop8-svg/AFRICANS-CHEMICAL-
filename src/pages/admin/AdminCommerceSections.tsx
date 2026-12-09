@@ -63,7 +63,7 @@ export function AdminCategoriesSection({
               onClick={() => {
                 setIsNewEq(true);
                 setEditingEqCat({
-                  id: `eq-cat-${Date.now()}`,
+                  id: crypto.randomUUID(),
                   slug: '',
                   nameEn: '',
                   nameAm: '',
