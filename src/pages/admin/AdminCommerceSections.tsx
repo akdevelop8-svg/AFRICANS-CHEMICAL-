@@ -13,7 +13,6 @@ import { useLanguage } from '../../context/LanguageContext';
 import type {
   AppRole,
   CustomerProfile,
-  EquipmentCategory,
   EquipmentItem,
   EquipmentOrder,
   EquipmentOrderStatus,
@@ -23,360 +22,76 @@ import type {
 import { computeAnalyticsSummary } from '../../utils/dashboardStats';
 import { getRolePermissions } from '../../utils/rbac';
 
-/* --- Categories (Public Equipment Categories + Internal Product Categories) --- */
+/* --- Internal Record Categories --- */
 export function AdminCategoriesSection({
   role,
-  equipmentCategories,
   productCategories,
-  onSaveEquipmentCategory,
   onSaveProductCategory,
 }: {
   role: AppRole;
-  equipmentCategories: EquipmentCategory[];
   productCategories: ProductCategory[];
-  onSaveEquipmentCategory: (cat: EquipmentCategory, isNew: boolean) => void;
   onSaveProductCategory: (cat: ProductCategory, isNew: boolean) => void;
 }) {
   const { language } = useLanguage();
   const perms = getRolePermissions(role);
-  const [editingEqCat, setEditingEqCat] = useState<EquipmentCategory | null>(null);
-  const [isNewEq, setIsNewEq] = useState(false);
   const [editingProdCat, setEditingProdCat] = useState<ProductCategory | null>(null);
   const [isNewProd, setIsNewProd] = useState(false);
 
   return (
-    <div className="space-y-8">
-      {/* Public Equipment Categories */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-lg font-bold text-navy-900 dark:text-white">
-              Public Equipment Categories
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Filter tabs displayed on the public Equipment Catalogue page.
-            </p>
-          </div>
-          {perms.canManageCategories && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsNewEq(true);
-                setEditingEqCat({
-                  id: crypto.randomUUID(),
-                  slug: '',
-                  nameEn: '',
-                  nameAm: '',
-                  descriptionEn: '',
-                  descriptionAm: '',
-                  isArchived: false,
-                  createdAt: new Date().toISOString(),
-                });
-              }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand-green-600 px-4 text-xs font-semibold text-white hover:bg-brand-green-700"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Equipment Category</span>
-            </button>
-          )}
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-lg font-bold text-navy-900 dark:text-white">Private Internal Record Categories</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Internal categories for private records only. Public equipment categories are entered directly on each equipment listing.</p>
         </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {equipmentCategories.map((cat) => (
-            <div
-              key={cat.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono text-brand-green-700 dark:text-brand-green-400">
-                    {cat.slug}
-                  </span>
-                  <span className="font-mono text-slate-400 dark:text-slate-500">
-                    {cat.isArchived ? 'ARCHIVED' : 'ACTIVE'}
-                  </span>
-                </div>
-                <h3 className="font-display mt-1.5 text-base font-bold text-navy-900 dark:text-white">
-                  {language === 'am' ? cat.nameAm : cat.nameEn}
-                </h3>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                  {language === 'am' ? cat.descriptionAm : cat.descriptionEn}
-                </p>
-              </div>
-              {perms.canManageCategories && (
-                <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsNewEq(false);
-                      setEditingEqCat(cat);
-                    }}
-                    className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSaveEquipmentCategory(
-                        { ...cat, isArchived: !cat.isArchived },
-                        false,
-                      )
-                    }
-                    className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    {cat.isArchived ? 'Restore' : 'Archive'}
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+        {perms.canManageCategories && (
+          <button type="button" onClick={() => {
+            setIsNewProd(true);
+            setEditingProdCat({ id: `cat-${Date.now()}`, code: '', nameEn: '', nameAm: '', descriptionEn: '', descriptionAm: '', isArchived: false, createdAt: new Date().toISOString() });
+          }} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-navy-900 px-4 text-xs font-semibold text-white hover:bg-navy-800 dark:bg-sky-600 dark:hover:bg-sky-700">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Add Internal Category</span>
+          </button>
+        )}
       </div>
-
-      {/* Private Internal Chemical Categories */}
-      <div className="space-y-4 border-t border-slate-200 pt-8 dark:border-slate-800">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-lg font-bold text-navy-900 dark:text-white">
-              Private Internal Record Categories
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Taxonomy strictly restricted to private internal chemical records.
-            </p>
-          </div>
-          {perms.canManageCategories && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsNewProd(true);
-                setEditingProdCat({
-                  id: `cat-${Date.now()}`,
-                  code: '',
-                  nameEn: '',
-                  nameAm: '',
-                  descriptionEn: '',
-                  descriptionAm: '',
-                  isArchived: false,
-                  createdAt: new Date().toISOString(),
-                });
-              }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-navy-900 px-4 text-xs font-semibold text-white hover:bg-navy-800 dark:bg-sky-600 dark:hover:bg-sky-700"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Internal Category</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {productCategories.map((cat) => (
-            <div
-              key={cat.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold text-navy-800 dark:text-sky-400">
-                    {cat.code}
-                  </span>
-                  <span className="font-mono text-slate-400 dark:text-slate-500">
-                    {cat.isArchived ? 'ARCHIVED' : 'ACTIVE'}
-                  </span>
-                </div>
-                <h3 className="font-display mt-1.5 text-base font-bold text-navy-900 dark:text-white">
-                  {language === 'am' ? cat.nameAm : cat.nameEn}
-                </h3>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                  {language === 'am' ? cat.descriptionAm : cat.descriptionEn}
-                </p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {productCategories.map((cat) => (
+          <div key={cat.id} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-mono font-bold text-navy-800 dark:text-sky-400">{cat.code}</span>
+                <span className="font-mono text-slate-400 dark:text-slate-500">{cat.isArchived ? 'ARCHIVED' : 'ACTIVE'}</span>
               </div>
-              {perms.canManageCategories && (
-                <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsNewProd(false);
-                      setEditingProdCat(cat);
-                    }}
-                    className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSaveProductCategory(
-                        { ...cat, isArchived: !cat.isArchived },
-                        false,
-                      )
-                    }
-                    className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    {cat.isArchived ? 'Restore' : 'Archive'}
-                  </button>
-                </div>
-              )}
+              <h3 className="font-display mt-1.5 text-base font-bold text-navy-900 dark:text-white">{language === 'am' ? cat.nameAm || cat.nameEn : cat.nameEn || cat.nameAm}</h3>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{language === 'am' ? cat.descriptionAm || cat.descriptionEn : cat.descriptionEn || cat.descriptionAm}</p>
             </div>
-          ))}
-        </div>
+            {perms.canManageCategories && (
+              <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <button type="button" onClick={() => { setIsNewProd(false); setEditingProdCat(cat); }} className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Edit</button>
+                <button type="button" onClick={() => onSaveProductCategory({ ...cat, isArchived: !cat.isArchived }, false)} className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">{cat.isArchived ? 'Restore' : 'Archive'}</button>
+              </div>
+            )}
+          </div>
+        ))}
       </div>
-
-      {/* Modals */}
-      {editingEqCat && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4"
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!editingEqCat.nameEn.trim()) return;
-              const slug =
-                editingEqCat.slug.trim() ||
-                editingEqCat.nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-              onSaveEquipmentCategory({ ...editingEqCat, slug }, isNewEq);
-              setEditingEqCat(null);
-            }}
-            className="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-bold text-navy-900 dark:text-white">
-                {isNewEq ? 'New Equipment Category' : 'Edit Equipment Category'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingEqCat(null)}
-                className="p-1 text-slate-500 hover:text-navy-900 dark:text-slate-400 dark:hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <input
-              type="text"
-              required
-              placeholder="Slug (e.g. packaging-filling)"
-              value={editingEqCat.slug}
-              onChange={(e) =>
-                setEditingEqCat({ ...editingEqCat, slug: e.target.value })
-              }
-              className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Name (English)"
-              value={editingEqCat.nameEn}
-              onChange={(e) =>
-                setEditingEqCat({ ...editingEqCat, nameEn: e.target.value })
-              }
-              className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Name (Amharic)"
-              value={editingEqCat.nameAm}
-              onChange={(e) =>
-                setEditingEqCat({ ...editingEqCat, nameAm: e.target.value })
-              }
-              className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingEqCat(null)}
-                className="min-h-[38px] rounded-lg border border-slate-200 px-4 text-xs text-slate-700 dark:border-slate-700 dark:text-slate-300"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="min-h-[38px] rounded-lg bg-brand-green-600 px-4 text-xs font-semibold text-white hover:bg-brand-green-700"
-              >
-                Save Category
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {editingProdCat && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4"
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!editingProdCat.code.trim() || !editingProdCat.nameEn.trim())
-                return;
-              onSaveProductCategory(editingProdCat, isNewProd);
-              setEditingProdCat(null);
-            }}
-            className="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
-          >
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4">
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            if (!editingProdCat.code.trim() || !editingProdCat.nameEn.trim()) return;
+            onSaveProductCategory(editingProdCat, isNewProd);
+            setEditingProdCat(null);
+          }} className="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-bold text-navy-900 dark:text-white">
-                {isNewProd ? 'New Internal Category' : 'Edit Internal Category'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingProdCat(null)}
-                className="p-1 text-slate-500 hover:text-navy-900 dark:text-slate-400 dark:hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <h3 className="font-display text-base font-bold text-navy-900 dark:text-white">{isNewProd ? 'New Internal Category' : 'Edit Internal Category'}</h3>
+              <button type="button" onClick={() => setEditingProdCat(null)} className="p-1 text-slate-500 hover:text-navy-900 dark:text-slate-400 dark:hover:text-white"><X className="h-4 w-4" /></button>
             </div>
-            <input
-              type="text"
-              required
-              placeholder="Code (e.g. SURF)"
-              value={editingProdCat.code}
-              onChange={(e) =>
-                setEditingProdCat({
-                  ...editingProdCat,
-                  code: e.target.value.toUpperCase(),
-                })
-              }
-              className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Name (English)"
-              value={editingProdCat.nameEn}
-              onChange={(e) =>
-                setEditingProdCat({ ...editingProdCat, nameEn: e.target.value })
-              }
-              className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Name (Amharic)"
-              value={editingProdCat.nameAm}
-              onChange={(e) =>
-                setEditingProdCat({ ...editingProdCat, nameAm: e.target.value })
-              }
-              className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
+            <input type="text" required placeholder="Code (e.g. SURF)" value={editingProdCat.code} onChange={(e) => setEditingProdCat({ ...editingProdCat, code: e.target.value.toUpperCase() })} className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+            <input type="text" required placeholder="Name (English)" value={editingProdCat.nameEn} onChange={(e) => setEditingProdCat({ ...editingProdCat, nameEn: e.target.value })} className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+            <input type="text" required placeholder="Name (Amharic)" value={editingProdCat.nameAm} onChange={(e) => setEditingProdCat({ ...editingProdCat, nameAm: e.target.value })} className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingProdCat(null)}
-                className="min-h-[38px] rounded-lg border border-slate-200 px-4 text-xs text-slate-700 dark:border-slate-700 dark:text-slate-300"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="min-h-[38px] rounded-lg bg-navy-900 px-4 text-xs font-semibold text-white dark:bg-brand-green-600"
-              >
-                Save Category
-              </button>
+              <button type="button" onClick={() => setEditingProdCat(null)} className="min-h-[38px] rounded-lg border border-slate-200 px-4 text-xs text-slate-700 dark:border-slate-700 dark:text-slate-300">Cancel</button>
+              <button type="submit" className="min-h-[38px] rounded-lg bg-navy-900 px-4 text-xs font-semibold text-white dark:bg-brand-green-600">Save Category</button>
             </div>
           </form>
         </div>
@@ -518,7 +233,7 @@ export function AdminOrdersSection({
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                    {order.customerName}{order.customerEmail ? ` · ${order.customerEmail}` : ''} ·{' '}
+                    {order.customerName}{order.customerEmail ? ` · ${order.customerEmail}` : ''} · Contact:{' '}
                     <span className="font-mono">{order.customerPhone}</span>
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
