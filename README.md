@@ -48,6 +48,7 @@ Bilingual (**Amharic** default / **English**) corporate website and secure inter
    - `supabase/migrations/006_guest_equipment_purchase_requests.sql`
    - `supabase/migrations/007_allow_equipment_drafts.sql`
    - `supabase/migrations/008_equipment_stock_quantity.sql`
+   - `supabase/migrations/009_harden_trigger_function_search_path.sql`
 3. Verify under **Storage** that:
    - Private bucket `safety-documents` (`public = false`, 10 MB limit) is active for internal SDS files.
    - Public bucket `equipment-media` (`public = true`, 5 MB limit) is active for published non-chemical equipment images.
