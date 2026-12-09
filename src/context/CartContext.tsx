@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { loadStore } from '../services/dataService';
+import { fetchPublicCatalog } from '../services/dataService';
 import type { CartItem, EquipmentItem } from '../types/domain';
 
 const CART_STORAGE_KEY = 'ac_equipment_cart_v1';
@@ -14,8 +14,6 @@ interface CartContextValue {
   updateQuantity: (equipmentId: string, quantity: number) => void;
   removeItem: (equipmentId: string) => void;
   clearCart: () => void;
-  savePendingCartEquipment: (equipmentId: string) => void;
-  consumePendingCartEquipment: () => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -40,9 +38,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items]);
 
-  const store = loadStore();
-  const publishedEquipment = store.equipmentItems.filter(
-    (e) => e.publicationStatus === 'PUBLISHED',
+  const [catalogItems, setCatalogItems] = useState<EquipmentItem[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    void fetchPublicCatalog()
+      .then((catalog) => {
+        if (mounted) setCatalogItems(catalog.equipmentItems);
+      })
+      .catch(() => {
+        if (mounted) setCatalogItems([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const publishedEquipment = catalogItems.filter(
+    (e) => e.publicationStatus === 'PUBLISHED' && e.isPublished,
   );
 
   const resolvedItems = items
@@ -89,30 +102,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const savePendingCartEquipment = (equipmentId: string) => {
-    try {
-      sessionStorage.setItem(PENDING_CART_KEY, equipmentId);
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const consumePendingCartEquipment = () => {
-    try {
-      const pendingId = sessionStorage.getItem(PENDING_CART_KEY);
-      if (!pendingId) return;
-      sessionStorage.removeItem(PENDING_CART_KEY);
-      const latestStore = loadStore();
-      const target = latestStore.equipmentItems.find(
-        (e) => e.id === pendingId && e.publicationStatus === 'PUBLISHED',
-      );
-      if (target) {
-        addItem(target, 1);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  };
 
   const updateQuantity = (equipmentId: string, quantity: number) => {
     if (quantity <= 0) {
@@ -145,8 +134,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         updateQuantity,
         removeItem,
         clearCart,
-        savePendingCartEquipment,
-        consumePendingCartEquipment,
       }}
     >
       {children}
