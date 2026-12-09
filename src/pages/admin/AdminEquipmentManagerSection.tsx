@@ -356,6 +356,7 @@ export function AdminEquipmentManagerSection({
                     : 'No price configured'}{' '}
                   <span className="font-sans font-normal text-slate-500 dark:text-slate-400">
                     · {t.equipment.availabilityLabels[item.availability]}
+                    {item.stockQuantity !== null ? ` · Qty: ${item.stockQuantity}` : ''}
                   </span>
                 </p>
                 {item.publishedByName && (
