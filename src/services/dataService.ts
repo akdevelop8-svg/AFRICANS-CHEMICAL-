@@ -828,165 +828,194 @@ export async function uploadEquipmentPhoto(
   return { imageUrl: dataUrl, remoteUploaded: false };
 }
 
-const VISITOR_THREAD_KEY = 'ac_visitor_thread_id';
-const READ_BROADCASTS_KEY = 'ac_read_broadcast_ids_v1';
 
-export function getOrCreateVisitorThreadId(): string {
-  try {
-    const existing = localStorage.getItem(VISITOR_THREAD_KEY);
-    if (existing) return existing;
-    const generated = `visitor-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    localStorage.setItem(VISITOR_THREAD_KEY, generated);
-    return generated;
-  } catch {
-    return 'visitor-local';
-  }
+function mapSiteMessageRow(row: Record<string, any>): SiteMessage {
+  return {
+    id: String(row.id),
+    threadId: String(row.thread_id || ''),
+    senderKind: row.sender_kind === 'ADMIN' ? 'ADMIN' : 'USER',
+    senderName: row.sender_name || 'AFRICANS CHEMICAL',
+    senderContact: row.sender_contact || '',
+    recipientTarget: row.recipient_target || 'ALL_USERS',
+    body: row.body || '',
+    isReadByUser: Boolean(row.is_read_by_user),
+    isReadByAdmin: Boolean(row.is_read_by_admin),
+    createdAt: row.created_at || new Date().toISOString(),
+  };
 }
 
-export function getReadBroadcastIds(): string[] {
-  try {
-    const raw = localStorage.getItem(READ_BROADCASTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function notifyMessagesChanged(): void {
+function notifyMessagesChanged(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('ac-messages-updated'));
   }
 }
 
-export async function sendUserSiteMessage(params: {
-  threadId: string;
-  senderName: string;
-  senderContact: string;
-  body: string;
-}): Promise<SiteMessage> {
-  const created: SiteMessage = {
-    id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    threadId: params.threadId,
-    senderKind: 'USER',
-    senderName: params.senderName.trim() || 'Website Visitor',
-    senderContact: params.senderContact.trim(),
-    recipientTarget: 'ADMIN',
-    body: params.body.trim(),
-    isReadByUser: true,
-    isReadByAdmin: false,
-    createdAt: new Date().toISOString(),
-  };
+const READ_NOTICE_KEY_PREFIX = 'ac_read_notice_ids_v2:';
 
+function getLocalReadNoticeIds(userId: string | null): string[] {
+  try {
+    const raw = localStorage.getItem(READ_NOTICE_KEY_PREFIX + (userId || 'visitor'));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchAdminSiteMessages(): Promise<SiteMessage[]> {
   if (isSupabaseConfigured && supabase) {
-    await supabase.from('site_messages').insert({
-      thread_id: created.threadId,
-      sender_kind: 'USER',
-      sender_name: created.senderName,
-      sender_contact: created.senderContact,
-      recipient_target: 'ADMIN',
-      body: created.body,
-      is_read_by_user: true,
-      is_read_by_admin: false,
-    });
+    const { data, error } = await supabase
+      .from('site_messages')
+      .select('*')
+      .eq('sender_kind', 'ADMIN')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => mapSiteMessageRow(row));
+  }
+  return loadStore().siteMessages
+    .filter((message) => message.senderKind === 'ADMIN')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function fetchAdminCustomerProfiles(): Promise<CustomerProfile[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('customer_profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => ({
+      id: String(row.id),
+      fullName: row.full_name || '',
+      email: row.email || '',
+      phone: row.phone || '',
+      organization: row.organization || '',
+      accountStatus: row.account_status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+      createdAt: row.created_at || new Date().toISOString(),
+    }));
+  }
+  return loadStore().customerProfiles;
+}
+
+export async function fetchPublicNotifications(userId: string | null): Promise<SiteMessage[]> {
+  if (isSupabaseConfigured && supabase) {
+    let query = supabase
+      .from('site_messages')
+      .select('*')
+      .eq('sender_kind', 'ADMIN')
+      .order('created_at', { ascending: false });
+    query = userId
+      ? query.in('recipient_target', ['ALL_USERS', `USER:${userId}`])
+      : query.eq('recipient_target', 'ALL_USERS');
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+
+    let readIds = new Set<string>();
+    if (userId) {
+      const { data: reads, error: readsError } = await supabase
+        .from('site_message_reads')
+        .select('message_id')
+        .eq('user_id', userId);
+      if (readsError) throw new Error(readsError.message);
+      readIds = new Set((reads || []).map((row) => String(row.message_id)));
+    }
+
+    return (data || []).map((row) => ({
+      ...mapSiteMessageRow(row),
+      isReadByUser: readIds.has(String(row.id)),
+    }));
   }
 
   const store = loadStore();
-  store.siteMessages = [...store.siteMessages, created];
-  saveStore(store);
-  notifyMessagesChanged();
-  return created;
+  const readIds = new Set(getLocalReadNoticeIds(userId));
+  return store.siteMessages
+    .filter((message) =>
+      message.senderKind === 'ADMIN' &&
+      (message.recipientTarget === 'ALL_USERS' ||
+        (userId && message.recipientTarget === `USER:${userId}`)),
+    )
+    .map((message) => ({ ...message, isReadByUser: readIds.has(message.id) }))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function markPublicNoticeRead(
+  messageId: string,
+  userId: string | null,
+): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    if (!userId) return;
+    const { error } = await supabase
+      .from('site_message_reads')
+      .upsert(
+        { message_id: messageId, user_id: userId, read_at: new Date().toISOString() },
+        { onConflict: 'message_id,user_id', ignoreDuplicates: true },
+      );
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  try {
+    const key = READ_NOTICE_KEY_PREFIX + (userId || 'visitor');
+    const existing = getLocalReadNoticeIds(userId);
+    localStorage.setItem(key, JSON.stringify(Array.from(new Set([...existing, messageId]))));
+  } catch {
+    // Local read receipts are a best-effort preview fallback.
+  }
 }
 
 export async function sendAdminSiteMessage(params: {
-  threadId: string;
-  recipientTarget: string; // 'ALL_USERS' or target threadId
+  recipientTarget: string;
   senderName: string;
   body: string;
 }): Promise<SiteMessage> {
-  const created: SiteMessage = {
-    id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    threadId: params.recipientTarget === 'ALL_USERS' ? 'broadcast' : params.threadId,
-    senderKind: 'ADMIN',
-    senderName: params.senderName || 'AFRICANS CHEMICAL',
-    senderContact: '',
-    recipientTarget: params.recipientTarget,
-    body: params.body.trim(),
-    isReadByUser: false,
-    isReadByAdmin: true,
-    createdAt: new Date().toISOString(),
-  };
-
-  if (isSupabaseConfigured && supabase) {
-    await supabase.from('site_messages').insert({
-      thread_id: created.threadId,
-      sender_kind: 'ADMIN',
-      sender_name: created.senderName,
-      sender_contact: '',
-      recipient_target: created.recipientTarget,
-      body: created.body,
-      is_read_by_user: false,
-      is_read_by_admin: true,
-    });
+  const target = params.recipientTarget.trim();
+  if (target !== 'ALL_USERS' && !/^USER:[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(target)) {
+    throw new Error('Choose all customers or one registered customer.');
+  }
+  const body = params.body.trim();
+  if (body.length < 2 || body.length > 2000) {
+    throw new Error('Notification must be between 2 and 2,000 characters.');
   }
 
+  const createdAt = new Date().toISOString();
+  if (isSupabaseConfigured && supabase) {
+    const recipientId = target === 'ALL_USERS' ? null : target.slice(5);
+    const { data, error } = await supabase
+      .from('site_messages')
+      .insert({
+        thread_id: recipientId || 'broadcast',
+        sender_kind: 'ADMIN',
+        sender_name: params.senderName.trim() || 'AFRICANS CHEMICAL',
+        sender_contact: '',
+        recipient_target: target,
+        body,
+        is_read_by_user: false,
+        is_read_by_admin: true,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    const mapped = mapSiteMessageRow(data);
+    notifyMessagesChanged();
+    return mapped;
+  }
+
+  const created: SiteMessage = {
+    id: `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    threadId: target === 'ALL_USERS' ? 'broadcast' : target.slice(5),
+    senderKind: 'ADMIN',
+    senderName: params.senderName.trim() || 'AFRICANS CHEMICAL',
+    senderContact: '',
+    recipientTarget: target,
+    body,
+    isReadByUser: false,
+    isReadByAdmin: true,
+    createdAt,
+  };
   const store = loadStore();
-  store.siteMessages = store.siteMessages.map((m) =>
-    m.threadId === params.threadId && m.senderKind === 'USER'
-      ? { ...m, isReadByAdmin: true }
-      : m,
-  );
-  store.siteMessages = [...store.siteMessages, created];
+  store.siteMessages = [created, ...store.siteMessages.filter((m) => m.senderKind === 'ADMIN')];
   saveStore(store);
   notifyMessagesChanged();
   return created;
-}
-
-export function markThreadReadByUser(threadId: string): void {
-  const store = loadStore();
-  const broadcastIds = store.siteMessages
-    .filter((m) => m.recipientTarget === 'ALL_USERS')
-    .map((m) => m.id);
-  try {
-    const existing = getReadBroadcastIds();
-    const merged = Array.from(new Set([...existing, ...broadcastIds]));
-    localStorage.setItem(READ_BROADCASTS_KEY, JSON.stringify(merged));
-  } catch {
-    // Ignore storage quota issues
-  }
-
-  let changed = false;
-  const nextMessages = store.siteMessages.map((m) => {
-    if (
-      m.senderKind === 'ADMIN' &&
-      (m.threadId === threadId || m.recipientTarget === threadId) &&
-      !m.isReadByUser
-    ) {
-      changed = true;
-      return { ...m, isReadByUser: true };
-    }
-    return m;
-  });
-
-  if (changed) {
-    saveStore({ ...store, siteMessages: nextMessages });
-  }
-  notifyMessagesChanged();
-}
-
-export function markThreadReadByAdmin(threadId: string): void {
-  const store = loadStore();
-  let changed = false;
-  const nextMessages = store.siteMessages.map((m) => {
-    if (m.threadId === threadId && m.senderKind === 'USER' && !m.isReadByAdmin) {
-      changed = true;
-      return { ...m, isReadByAdmin: true };
-    }
-    return m;
-  });
-  if (changed) {
-    saveStore({ ...store, siteMessages: nextMessages });
-    notifyMessagesChanged();
-  }
 }
