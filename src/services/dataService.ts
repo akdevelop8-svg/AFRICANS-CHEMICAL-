@@ -251,7 +251,7 @@ export async function fetchPublicCatalog(): Promise<{
             }
           : local.websiteContent,
         equipmentCategories:
-          eqCatRes.data && eqCatRes.data.length > 0
+          eqCatRes.data !== null
             ? eqCatRes.data.map((row) => ({
                 id: row.id,
                 slug: row.slug,
@@ -264,7 +264,7 @@ export async function fetchPublicCatalog(): Promise<{
               }))
             : local.equipmentCategories.filter((c) => !c.isArchived),
         equipmentItems:
-          eqRes.data && eqRes.data.length > 0
+          eqRes.data !== null
             ? eqRes.data.map((row) => ({
                 id: row.id,
                 sku: row.sku || '',
@@ -299,7 +299,7 @@ export async function fetchPublicCatalog(): Promise<{
                 .filter((item) => item.publicationStatus === 'PUBLISHED')
                 .sort((a, b) => a.sortOrder - b.sortOrder),
         newsPosts:
-          newsRes.data && newsRes.data.length > 0
+          newsRes.data !== null
             ? newsRes.data.map((row) => ({
                 id: row.id,
                 slug: row.slug,
@@ -458,6 +458,247 @@ export async function placeCustomerEquipmentOrder(params: {
   saveStore(store);
   void trackWebsiteEvent('equipment_order', '/checkout', created.id);
   return created;
+}
+
+
+export async function submitGuestEquipmentPurchaseRequest(params: {
+  fullName: string;
+  phone: string;
+  email: string;
+  deliveryAddress: string;
+  orderNotes: string;
+  items: EquipmentOrderItem[];
+}): Promise<EquipmentOrder> {
+  if (params.items.length === 0) {
+    throw new Error('Your request does not contain any equipment items.');
+  }
+
+  const now = new Date().toISOString();
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.rpc('submit_equipment_purchase_request', {
+      p_customer_name: params.fullName,
+      p_customer_phone: params.phone,
+      p_customer_email: params.email || '',
+      p_delivery_address: params.deliveryAddress,
+      p_order_notes: params.orderNotes || '',
+      p_items: params.items.map((item) => ({
+        equipmentId: item.equipmentId,
+        quantity: item.quantity,
+      })),
+    });
+
+    if (error) throw new Error(error.message);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.order_id || !row?.order_number) {
+      throw new Error('The purchase request was not confirmed by the database.');
+    }
+
+    const created: EquipmentOrder = {
+      id: String(row.order_id),
+      orderNumber: String(row.order_number),
+      customerId: null,
+      customerName: params.fullName,
+      customerEmail: params.email || '',
+      customerPhone: params.phone,
+      deliveryAddress: params.deliveryAddress,
+      orderNotes: params.orderNotes,
+      totalEtb: Number(row.total_etb || 0),
+      status: 'PENDING',
+      items: params.items,
+      createdAt: row.created_at || now,
+      updatedAt: row.created_at || now,
+    };
+    void trackWebsiteEvent('equipment_order', '/checkout', created.id);
+    return created;
+  }
+
+  // Local preview fallback only. Production uses the database RPC above.
+  const store = loadStore();
+  const resolved = params.items.map((requested) => {
+    const current = store.equipmentItems.find(
+      (entry) => entry.id === requested.equipmentId &&
+        entry.publicationStatus === 'PUBLISHED' &&
+        entry.availability !== 'OUT_OF_STOCK' &&
+        entry.priceEtb !== null,
+    );
+    if (!current) throw new Error('One of the selected equipment items is no longer available.');
+    return {
+      ...requested,
+      equipmentNameEn: current.nameEn,
+      equipmentNameAm: current.nameAm,
+      equipmentSku: current.sku,
+      unitPriceEtb: current.priceEtb || 0,
+      lineTotalEtb: (current.priceEtb || 0) * requested.quantity,
+    };
+  });
+  const totalEtb = resolved.reduce((sum, item) => sum + item.lineTotalEtb, 0);
+  const created: EquipmentOrder = {
+    id: `ord-${Date.now()}`,
+    orderNumber: `ACQ-${new Date().getFullYear()}-${String(Date.now()).slice(-8)}`,
+    customerId: null,
+    customerName: params.fullName,
+    customerEmail: params.email || '',
+    customerPhone: params.phone,
+    deliveryAddress: params.deliveryAddress,
+    orderNotes: params.orderNotes,
+    totalEtb,
+    status: 'PENDING',
+    items: resolved,
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.equipmentOrders = [created, ...store.equipmentOrders];
+  saveStore(store);
+  void trackWebsiteEvent('equipment_order', '/checkout', created.id);
+  return created;
+}
+
+function mapEquipmentRow(row: Record<string, any>): EquipmentItem {
+  return {
+    id: String(row.id),
+    sku: row.sku || '',
+    nameEn: row.name_en || '',
+    nameAm: row.name_am || '',
+    categoryId: row.category_id || '',
+    categoryEn: row.category_en || '',
+    categoryAm: row.category_am || '',
+    descriptionEn: row.short_description_en || row.description_en || '',
+    descriptionAm: row.short_description_am || row.description_am || '',
+    fullDescriptionEn: row.full_description_en || row.description_en || '',
+    fullDescriptionAm: row.full_description_am || row.description_am || '',
+    specificationsEn: row.specifications_en || '',
+    specificationsAm: row.specifications_am || '',
+    imageUrl: row.image_url || '',
+    priceEtb: row.price_etb === null ? null : Number(row.price_etb),
+    availability: row.availability || 'IN_STOCK',
+    publicationStatus: row.publication_status || 'DRAFT',
+    isPublished: Boolean(row.is_published),
+    publicationConfirmed: Boolean(row.publication_confirmed),
+    sortOrder: Number(row.sort_order || 0),
+    createdByName: row.created_by_name || '',
+    reviewedByName: row.reviewed_by_name || null,
+    approvedByName: row.approved_by_name || null,
+    publishedByName: row.published_by_name || null,
+    lastEditedByName: row.last_edited_by_name || null,
+    archivedByName: row.archived_by_name || null,
+    createdAt: row.created_at || row.updated_at || new Date().toISOString(),
+    updatedAt: row.updated_at || new Date().toISOString(),
+  };
+}
+
+export async function fetchAdminEquipmentCommerce(): Promise<Pick<AppStateStore, 'equipmentItems' | 'equipmentCategories' | 'equipmentOrders'>> {
+  const local = loadStore();
+  if (!isSupabaseConfigured || !supabase) {
+    return {
+      equipmentItems: local.equipmentItems,
+      equipmentCategories: local.equipmentCategories,
+      equipmentOrders: local.equipmentOrders,
+    };
+  }
+
+  const [categoriesRes, equipmentRes, ordersRes] = await Promise.all([
+    supabase.from('equipment_categories').select('*').order('created_at', { ascending: true }),
+    supabase.from('equipment_items').select('*').order('sort_order', { ascending: true }),
+    supabase.from('equipment_orders').select('*, equipment_order_items(*)').order('created_at', { ascending: false }),
+  ]);
+  for (const result of [categoriesRes, equipmentRes, ordersRes]) {
+    if (result.error) throw new Error(result.error.message);
+  }
+
+  return {
+    equipmentCategories: (categoriesRes.data || []).map((row: Record<string, any>) => ({
+      id: String(row.id),
+      slug: row.slug,
+      nameEn: row.name_en,
+      nameAm: row.name_am,
+      descriptionEn: row.description_en || '',
+      descriptionAm: row.description_am || '',
+      isArchived: Boolean(row.is_archived),
+      createdAt: row.created_at,
+    })),
+    equipmentItems: (equipmentRes.data || []).map((row: Record<string, any>) => mapEquipmentRow(row)),
+    equipmentOrders: (ordersRes.data || []).map((row: Record<string, any>) => ({
+      id: String(row.id),
+      orderNumber: row.order_number,
+      customerId: row.customer_id || null,
+      customerName: row.customer_name,
+      customerEmail: row.customer_email || '',
+      customerPhone: row.customer_phone,
+      deliveryAddress: row.delivery_address || '',
+      orderNotes: row.order_notes || '',
+      totalEtb: Number(row.total_etb || 0),
+      status: row.status,
+      items: (row.equipment_order_items || []).map((line: Record<string, any>) => ({
+        equipmentId: String(line.equipment_id),
+        equipmentNameEn: line.equipment_name_en,
+        equipmentNameAm: line.equipment_name_am || line.equipment_name_en,
+        equipmentSku: line.equipment_sku || '',
+        unitPriceEtb: Number(line.unit_price_etb || 0),
+        quantity: Number(line.quantity || 0),
+        lineTotalEtb: Number(line.line_total_etb || 0),
+      })),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
+  };
+}
+
+export async function upsertEquipmentItem(item: EquipmentItem): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const validCategoryId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.categoryId)
+    ? item.categoryId
+    : null;
+  const { error } = await supabase.from('equipment_items').upsert({
+    id: item.id,
+    sku: item.sku,
+    name_en: item.nameEn,
+    name_am: item.nameAm,
+    category_id: validCategoryId,
+    category_en: item.categoryEn,
+    category_am: item.categoryAm,
+    description_en: item.descriptionEn,
+    description_am: item.descriptionAm,
+    short_description_en: item.descriptionEn,
+    short_description_am: item.descriptionAm,
+    full_description_en: item.fullDescriptionEn,
+    full_description_am: item.fullDescriptionAm,
+    specifications_en: item.specificationsEn,
+    specifications_am: item.specificationsAm,
+    image_url: item.imageUrl,
+    price_etb: item.priceEtb,
+    availability: item.availability,
+    publication_status: item.publicationStatus,
+    is_published: item.publicationStatus === 'PUBLISHED',
+    publication_confirmed: item.publicationConfirmed,
+    sort_order: item.sortOrder,
+    created_by_name: item.createdByName || 'AFRICANS CHEMICAL',
+    reviewed_by_name: item.reviewedByName,
+    approved_by_name: item.approvedByName,
+    published_by_name: item.publishedByName,
+    last_edited_by_name: item.lastEditedByName,
+    archived_by_name: item.archivedByName,
+  }, { onConflict: 'id' });
+  if (error) throw new Error(error.message);
+}
+
+export async function upsertEquipmentCategory(category: EquipmentCategory): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const { error } = await supabase.from('equipment_categories').upsert({
+    id: category.id,
+    slug: category.slug,
+    name_en: category.nameEn,
+    name_am: category.nameAm,
+    description_en: category.descriptionEn,
+    description_am: category.descriptionAm,
+    is_archived: category.isArchived,
+  }, { onConflict: 'id' });
+  if (error) throw new Error(error.message);
+}
+
+export async function updateEquipmentOrderStatus(id: string, status: EquipmentOrder['status']): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const { error } = await supabase.from('equipment_orders').update({ status }).eq('id', id);
+  if (error) throw new Error(error.message);
 }
 
 export async function trackWebsiteEvent(
