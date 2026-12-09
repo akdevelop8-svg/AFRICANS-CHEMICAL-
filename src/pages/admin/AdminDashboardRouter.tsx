@@ -5,8 +5,9 @@ import { useAuth } from '../../context/AuthContext';
 import {
   appendAuditLog,
   fetchAdminEquipmentCommerce,
+  fetchAdminSiteMessages,
+  fetchAdminCustomerProfiles,
   loadStore,
-  markThreadReadByAdmin,
   resetAnalyticsEvents,
   saveStore,
   sendAdminSiteMessage,
@@ -69,13 +70,22 @@ export function AdminDashboardRouter() {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    void fetchAdminEquipmentCommerce()
-      .then((remote) => {
+    void Promise.all([
+      fetchAdminEquipmentCommerce(),
+      fetchAdminSiteMessages(),
+      fetchAdminCustomerProfiles(),
+    ])
+      .then(([commerce, messages, customers]) => {
         if (!active) return;
-        setStore((current) => ({ ...current, ...remote }));
+        setStore((current) => ({
+          ...current,
+          ...commerce,
+          siteMessages: messages,
+          customerProfiles: customers,
+        }));
       })
       .catch((error) => {
-        console.error('Unable to load equipment catalogue and requests from Supabase:', error);
+        console.error('Unable to load Admin dashboard data from Supabase:', error);
       });
     return () => {
       active = false;
@@ -352,26 +362,16 @@ export function AdminDashboardRouter() {
   };
 
   const handleAdminSendMessage = async (params: {
-    threadId: string;
     recipientTarget: string;
     senderName: string;
     body: string;
   }) => {
-    await sendAdminSiteMessage(params);
-    setStore(loadStore());
+    const created = await sendAdminSiteMessage(params);
+    setStore((current) => ({
+      ...current,
+      siteMessages: [created, ...current.siteMessages.filter((message) => message.id !== created.id)],
+    }));
   };
-
-  const handleMarkThreadRead = (threadId: string) => {
-    markThreadReadByAdmin(threadId);
-    setStore(loadStore());
-  };
-
-  const recentUserMessages = [...store.siteMessages]
-    .filter((m) => m.senderKind === 'USER')
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
 
   // Global search filter helper
   const q = globalSearch.trim().toLowerCase();
@@ -393,10 +393,8 @@ export function AdminDashboardRouter() {
         sdsNeedingReview: store.safetyDocuments.filter(
           (d) => d.status !== 'CURRENT',
         ).length,
-        unreadMessages: recentUserMessages.filter((m) => !m.isReadByAdmin).length,
+        unreadMessages: 0,
       }}
-      recentUserMessages={recentUserMessages}
-      onQuickReplyMessage={handleAdminSendMessage}
     >
       {section === 'overview' && (
         <AdminOverviewSection
@@ -513,9 +511,9 @@ export function AdminDashboardRouter() {
       {section === 'messages' && (
         <AdminMessagesSection
           messages={store.siteMessages}
+          customers={store.customerProfiles}
           actorName={user.fullName}
           onSendMessage={handleAdminSendMessage}
-          onMarkThreadRead={handleMarkThreadRead}
         />
       )}
 
