@@ -546,25 +546,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,
         password: input.password,
+        options: {
+          data: {
+            account_type: 'customer',
+            full_name: input.fullName.trim(),
+            phone: input.phone.trim(),
+            organization: input.organization.trim(),
+          },
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
       });
       if (error || !data.user) {
         setCustomerError(error?.message || 'Registration failed.');
         return false;
       }
-      const { error: profileErr } = await supabase
-        .from('customer_profiles')
-        .insert({
-          id: data.user.id,
-          full_name: input.fullName.trim(),
-          email: normalizedEmail,
-          phone: input.phone.trim(),
-          organization: input.organization.trim(),
-          account_status: 'ACTIVE',
-        });
-      if (profileErr) {
-        setCustomerError(profileErr.message);
+
+      // Supabase creates the customer_profiles row from trusted Auth metadata
+      // in migration 010. Do not fake an authenticated client session.
+      if (!data.session) {
+        setCustomerError(
+          'Your account has been created. Confirm your email using the link we sent, then sign in. No Admin approval is required.',
+        );
         return false;
       }
+
       const created: CustomerProfile = {
         id: data.user.id,
         fullName: input.fullName.trim(),
