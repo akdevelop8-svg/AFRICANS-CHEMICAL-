@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Info, Search, ShoppingCart } from 'lucide-react';
 import { ResilientImage } from '../../components/ResilientImage';
-import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { fetchPublicCatalog } from '../../services/dataService';
@@ -14,9 +13,7 @@ import type { EquipmentCategory, EquipmentItem } from '../../types/domain';
 
 export function EquipmentPage() {
   const { language, t } = useLanguage();
-  const { customer } = useAuth();
-  const { addItem, savePendingCartEquipment } = useCart();
-  const navigate = useNavigate();
+  const { addItem } = useCart();
 
   const [items, setItems] = useState<EquipmentItem[]>(
     INITIAL_EQUIPMENT_ITEMS.filter((e) => e.publicationStatus === 'PUBLISHED'),
@@ -48,11 +45,6 @@ export function EquipmentPage() {
   }, [items, selectedCategory, query]);
 
   const handleAdd = (item: EquipmentItem) => {
-    if (!customer) {
-      savePendingCartEquipment(item.id);
-      navigate('/login?next=/checkout');
-      return;
-    }
     const ok = addItem(item, 1);
     if (ok) {
       setAddedId(item.id);
