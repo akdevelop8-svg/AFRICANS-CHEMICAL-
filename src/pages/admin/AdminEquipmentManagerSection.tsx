@@ -85,7 +85,7 @@ export function AdminEquipmentManagerSection({
     setUploadError(null);
     setIsNew(true);
     setEditing({
-      id: `eq-${Date.now()}`,
+      id: crypto.randomUUID(),
       sku: `EQ-AC-${Math.floor(110 + Math.random() * 800)}`,
       nameEn: '',
       nameAm: '',
