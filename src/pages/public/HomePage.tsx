@@ -15,7 +15,6 @@ import { useLanguage } from '../../context/LanguageContext';
 import { fetchPublicCatalog } from '../../services/dataService';
 import {
   INITIAL_COMPANY_SETTINGS,
-  INITIAL_EQUIPMENT_ITEMS,
   INITIAL_WEBSITE_CONTENT,
 } from '../../services/seedData';
 import type {
@@ -30,9 +29,7 @@ export function HomePage() {
 
   const [settings, setSettings] = useState<CompanySettings>(INITIAL_COMPANY_SETTINGS);
   const [cms, setCms] = useState<WebsiteContent>(INITIAL_WEBSITE_CONTENT);
-  const [equipment, setEquipment] = useState<EquipmentItem[]>(
-    INITIAL_EQUIPMENT_ITEMS.filter((e) => e.publicationStatus === 'PUBLISHED'),
-  );
+  const [equipment, setEquipment] = useState<EquipmentItem[]>([]);
   const [addedId, setAddedId] = useState<string | null>(null);
   const [showMoreIntro, setShowMoreIntro] = useState(false);
 
