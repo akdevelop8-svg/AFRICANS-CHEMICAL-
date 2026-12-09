@@ -193,10 +193,12 @@ export function AdminCustomersSection({
 export function AdminOrdersSection({
   role,
   orders,
+  customers,
   onUpdateOrder,
 }: {
   role: AppRole;
   orders: EquipmentOrder[];
+  customers: CustomerProfile[];
   onUpdateOrder: (order: EquipmentOrder) => void;
 }) {
   const { language, t } = useLanguage();
@@ -213,6 +215,7 @@ export function AdminOrdersSection({
       ) : (
         <div className="space-y-4">
           {orders.map((order) => {
+            const customerProfile = customers.find((entry) => entry.id === order.customerId);
             const decisionMade = order.status === 'COMPLETED' || order.status === 'CANCELLED';
             return (
               <article key={order.id} className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -241,6 +244,8 @@ export function AdminOrdersSection({
                   <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div><dt className="text-slate-500 dark:text-slate-400">Customer name</dt><dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">{order.customerName}</dd></div>
                     <div><dt className="text-slate-500 dark:text-slate-400">Customer account ID</dt><dd className="mt-0.5 break-all font-mono text-slate-800 dark:text-slate-200">{order.customerId || 'No linked customer profile'}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">Organization</dt><dd className="mt-0.5 text-slate-800 dark:text-slate-200">{customerProfile?.organization || '—'}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">Account status</dt><dd className="mt-0.5 text-slate-800 dark:text-slate-200">{customerProfile?.accountStatus || '—'}</dd></div>
                     <div><dt className="text-slate-500 dark:text-slate-400">Email</dt><dd className="mt-0.5 break-all text-slate-800 dark:text-slate-200">{order.customerEmail || '—'}</dd></div>
                     <div><dt className="text-slate-500 dark:text-slate-400">Phone / Telegram</dt><dd className="mt-0.5 font-mono text-slate-800 dark:text-slate-200">{order.customerPhone || '—'}</dd></div>
                     <div className="sm:col-span-2"><dt className="text-slate-500 dark:text-slate-400">Delivery / pickup details</dt><dd className="mt-0.5 text-slate-800 dark:text-slate-200">{order.deliveryAddress || '—'}</dd></div>

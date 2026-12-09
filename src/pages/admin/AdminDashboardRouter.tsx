@@ -69,12 +69,16 @@ export function AdminDashboardRouter() {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    void Promise.all([
-      fetchAdminEquipmentCommerce(),
-      fetchAdminSiteMessages(),
-      fetchAdminCustomerProfiles(),
-    ])
-      .then(([commerce, messages, customers]) => {
+    let refreshing = false;
+    const refreshAdminData = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const [commerce, messages, customers] = await Promise.all([
+          fetchAdminEquipmentCommerce(),
+          fetchAdminSiteMessages(),
+          fetchAdminCustomerProfiles(),
+        ]);
         if (!active) return;
         setStore((current) => ({
           ...current,
@@ -82,12 +86,17 @@ export function AdminDashboardRouter() {
           siteMessages: messages,
           customerProfiles: customers,
         }));
-      })
-      .catch((error) => {
-        console.error('Unable to load Admin dashboard data from Supabase:', error);
-      });
+      } catch (error) {
+        console.error('Unable to refresh Admin dashboard data:', error);
+      } finally {
+        refreshing = false;
+      }
+    };
+    void refreshAdminData();
+    const poll = window.setInterval(() => void refreshAdminData(), 25000);
     return () => {
       active = false;
+      window.clearInterval(poll);
     };
   }, [user?.id]);
 
@@ -473,6 +482,7 @@ export function AdminDashboardRouter() {
         <AdminOrdersSection
           role={user.role}
           orders={store.equipmentOrders}
+          customers={store.customerProfiles}
           onUpdateOrder={handleUpdateOrder}
         />
       )}
