@@ -4,11 +4,15 @@ import { AdminLayout, type AdminSectionKey } from '../../components/AdminLayout'
 import { useAuth } from '../../context/AuthContext';
 import {
   appendAuditLog,
+  fetchAdminEquipmentCommerce,
   loadStore,
   markThreadReadByAdmin,
   resetAnalyticsEvents,
   saveStore,
   sendAdminSiteMessage,
+  updateEquipmentOrderStatus,
+  upsertEquipmentCategory,
+  upsertEquipmentItem,
   type AppStateStore,
 } from '../../services/dataService';
 import type {
@@ -61,6 +65,22 @@ export function AdminDashboardRouter() {
       window.removeEventListener('storage', syncMessages);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    void fetchAdminEquipmentCommerce()
+      .then((remote) => {
+        if (!active) return;
+        setStore((current) => ({ ...current, ...remote }));
+      })
+      .catch((error) => {
+        console.error('Unable to load equipment catalogue and requests from Supabase:', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   if (loading) {
     return (
@@ -119,23 +139,26 @@ export function AdminDashboardRouter() {
     );
   };
 
-  const handleSaveEquipment = (item: EquipmentItem, isNew: boolean) => {
-    commitStore(
-      (prev) => ({
-        ...prev,
-        equipmentItems: isNew
-          ? [item, ...prev.equipmentItems]
-          : prev.equipmentItems.map((eq) => (eq.id === item.id ? item : eq)),
-      }),
-      {
-        name: isNew
-          ? 'CREATED_EQUIPMENT_ITEM'
-          : `EQUIPMENT_${item.publicationStatus}`,
-        entityType: 'equipment_items',
-        entityId: item.sku,
-        details: `${item.nameEn} (${item.publicationStatus})`,
-      },
-    );
+  const handleSaveEquipment = async (item: EquipmentItem, isNew: boolean) => {
+    try {
+      await upsertEquipmentItem(item);
+      commitStore(
+        (prev) => ({
+          ...prev,
+          equipmentItems: isNew
+            ? [item, ...prev.equipmentItems]
+            : prev.equipmentItems.map((eq) => (eq.id === item.id ? item : eq)),
+        }),
+        {
+          name: isNew ? 'CREATED_EQUIPMENT_ITEM' : `EQUIPMENT_${item.publicationStatus}`,
+          entityType: 'equipment_items',
+          entityId: item.sku,
+          details: `${item.nameEn} (${item.publicationStatus})`,
+        },
+      );
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to save equipment item.');
+    }
   };
 
   const handleSaveProduct = (product: InternalProduct, isNew: boolean) => {
@@ -174,26 +197,29 @@ export function AdminDashboardRouter() {
     );
   };
 
-  const handleSaveEquipmentCategory = (
+  const handleSaveEquipmentCategory = async (
     category: EquipmentCategory,
     isNew: boolean,
   ) => {
-    commitStore(
-      (prev) => ({
-        ...prev,
-        equipmentCategories: isNew
-          ? [category, ...prev.equipmentCategories]
-          : prev.equipmentCategories.map((c) =>
-              c.id === category.id ? category : c,
-            ),
-      }),
-      {
-        name: isNew ? 'CREATED_EQUIPMENT_CATEGORY' : 'UPDATED_EQUIPMENT_CATEGORY',
-        entityType: 'equipment_categories',
-        entityId: category.slug,
-        details: category.nameEn,
-      },
-    );
+    try {
+      await upsertEquipmentCategory(category);
+      commitStore(
+        (prev) => ({
+          ...prev,
+          equipmentCategories: isNew
+            ? [category, ...prev.equipmentCategories]
+            : prev.equipmentCategories.map((c) => (c.id === category.id ? category : c)),
+        }),
+        {
+          name: isNew ? 'CREATED_EQUIPMENT_CATEGORY' : 'UPDATED_EQUIPMENT_CATEGORY',
+          entityType: 'equipment_categories',
+          entityId: category.slug,
+          details: category.nameEn,
+        },
+      );
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to save equipment category.');
+    }
   };
 
   const handleSaveSafetyDoc = (doc: SafetyDocument, isNew: boolean) => {
@@ -230,21 +256,26 @@ export function AdminDashboardRouter() {
     );
   };
 
-  const handleUpdateOrder = (order: EquipmentOrder) => {
-    commitStore(
-      (prev) => ({
-        ...prev,
-        equipmentOrders: prev.equipmentOrders.map((o) =>
-          o.id === order.id ? order : o,
-        ),
-      }),
-      {
-        name: 'UPDATED_EQUIPMENT_ORDER',
-        entityType: 'equipment_orders',
-        entityId: order.orderNumber,
-        details: `Updated order ${order.orderNumber} status to ${order.status}`,
-      },
-    );
+  const handleUpdateOrder = async (order: EquipmentOrder) => {
+    try {
+      await updateEquipmentOrderStatus(order.id, order.status);
+      commitStore(
+        (prev) => ({
+          ...prev,
+          equipmentOrders: prev.equipmentOrders.map((o) =>
+            o.id === order.id ? order : o,
+          ),
+        }),
+        {
+          name: 'UPDATED_EQUIPMENT_ORDER',
+          entityType: 'equipment_orders',
+          entityId: order.orderNumber,
+          details: `Updated order ${order.orderNumber} status to ${order.status}`,
+        },
+      );
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to update purchase request.');
+    }
   };
 
   const handleSaveNews = (post: NewsPost, isNew: boolean) => {
