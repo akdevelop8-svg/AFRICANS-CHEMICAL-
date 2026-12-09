@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Info, ShoppingCart } from 'lucide-react';
 import { ResilientImage } from '../../components/ResilientImage';
-import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { fetchPublicCatalog, trackWebsiteEvent } from '../../services/dataService';
@@ -11,9 +10,7 @@ import type { EquipmentItem } from '../../types/domain';
 export function EquipmentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { language, t } = useLanguage();
-  const { customer } = useAuth();
-  const { addItem, savePendingCartEquipment } = useCart();
-  const navigate = useNavigate();
+  const { addItem } = useCart();
 
   const [item, setItem] = useState<EquipmentItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,11 +61,6 @@ export function EquipmentDetailPage() {
   }
 
   const handleAdd = () => {
-    if (!customer) {
-      savePendingCartEquipment(item.id);
-      navigate('/login?next=/checkout');
-      return;
-    }
     if (addItem(item, quantity)) {
       setAddedFeedback(true);
       setTimeout(() => setAddedFeedback(false), 2000);
