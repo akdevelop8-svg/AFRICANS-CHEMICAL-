@@ -14,7 +14,7 @@ CREATE OR REPLACE FUNCTION public.validate_equipment_before_publish()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = public, pg_temp
-AS $
+AS $$
 BEGIN
   IF NEW.publication_status::text = 'PUBLISHED' THEN
     IF COALESCE(TRIM(NEW.name_en), '') = '' OR COALESCE(TRIM(NEW.name_am), '') = '' THEN
@@ -54,4 +54,4 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
