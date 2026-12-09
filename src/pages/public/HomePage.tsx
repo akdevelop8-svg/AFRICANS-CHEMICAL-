@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
@@ -10,7 +10,6 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { ResilientImage } from '../../components/ResilientImage';
-import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { fetchPublicCatalog } from '../../services/dataService';
@@ -27,9 +26,7 @@ import type {
 
 export function HomePage() {
   const { language, t } = useLanguage();
-  const { customer } = useAuth();
-  const { addItem, savePendingCartEquipment } = useCart();
-  const navigate = useNavigate();
+  const { addItem } = useCart();
 
   const [settings, setSettings] = useState<CompanySettings>(INITIAL_COMPANY_SETTINGS);
   const [cms, setCms] = useState<WebsiteContent>(INITIAL_WEBSITE_CONTENT);
@@ -48,11 +45,6 @@ export function HomePage() {
   }, []);
 
   const handleQuickBuy = (item: EquipmentItem) => {
-    if (!customer) {
-      savePendingCartEquipment(item.id);
-      navigate('/login?next=/checkout');
-      return;
-    }
     const ok = addItem(item, 1);
     if (ok) {
       setAddedId(item.id);
