@@ -462,7 +462,8 @@ export async function placeCustomerEquipmentOrder(params: {
 }
 
 
-export async function submitGuestEquipmentPurchaseRequest(params: {
+export async function submitCustomerEquipmentPurchaseRequest(params: {
+  customerId: string;
   fullName: string;
   phone: string;
   email: string;
@@ -470,6 +471,7 @@ export async function submitGuestEquipmentPurchaseRequest(params: {
   orderNotes: string;
   items: EquipmentOrderItem[];
 }): Promise<EquipmentOrder> {
+  if (!params.customerId) throw new Error('Sign in to your customer account before ordering.');
   if (params.items.length === 0) {
     throw new Error('Your request does not contain any equipment items.');
   }
@@ -497,7 +499,7 @@ export async function submitGuestEquipmentPurchaseRequest(params: {
     const created: EquipmentOrder = {
       id: String(row.order_id),
       orderNumber: String(row.order_number),
-      customerId: null,
+      customerId: params.customerId,
       customerName: params.fullName,
       customerEmail: params.email || '',
       customerPhone: params.phone,
@@ -515,6 +517,8 @@ export async function submitGuestEquipmentPurchaseRequest(params: {
 
   // Local preview fallback only. Production uses the database RPC above.
   const store = loadStore();
+  const customerProfile = store.customerProfiles.find((profile) => profile.id === params.customerId && profile.accountStatus === 'ACTIVE');
+  if (!customerProfile) throw new Error('An active customer account is required to place an order.');
   const resolved = params.items.map((requested) => {
     const current = store.equipmentItems.find(
       (entry) => entry.id === requested.equipmentId &&
@@ -539,9 +543,9 @@ export async function submitGuestEquipmentPurchaseRequest(params: {
   const created: EquipmentOrder = {
     id: `ord-${Date.now()}`,
     orderNumber: `ACQ-${new Date().getFullYear()}-${String(Date.now()).slice(-8)}`,
-    customerId: null,
-    customerName: params.fullName,
-    customerEmail: params.email || '',
+    customerId: customerProfile.id,
+    customerName: customerProfile.fullName,
+    customerEmail: customerProfile.email || params.email || '',
     customerPhone: params.phone,
     deliveryAddress: params.deliveryAddress,
     orderNotes: params.orderNotes,
@@ -648,6 +652,45 @@ export async function fetchAdminEquipmentCommerce(): Promise<Pick<AppStateStore,
   };
 }
 
+export async function fetchCustomerEquipmentOrders(customerId: string): Promise<EquipmentOrder[]> {
+  if (!customerId) return [];
+  if (isSupabaseConfigured && supabase) {
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError) throw new Error(authError.message);
+    if (authData.user?.id !== customerId) throw new Error('You can only view orders from your own customer account.');
+    const { data, error } = await supabase.from('equipment_orders')
+      .select('*, equipment_order_items(*)')
+      .eq('customer_id', customerId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((row: Record<string, any>) => ({
+      id: String(row.id),
+      orderNumber: row.order_number,
+      customerId: row.customer_id || null,
+      customerName: row.customer_name,
+      customerEmail: row.customer_email || '',
+      customerPhone: row.customer_phone || '',
+      deliveryAddress: row.delivery_address || '',
+      orderNotes: row.order_notes || '',
+      totalEtb: Number(row.total_etb || 0),
+      status: row.status,
+      items: (row.equipment_order_items || []).map((line: Record<string, any>) => ({
+        equipmentId: String(line.equipment_id),
+        equipmentNameEn: line.equipment_name_en,
+        equipmentNameAm: line.equipment_name_am || line.equipment_name_en,
+        equipmentSku: line.equipment_sku || '',
+        unitPriceEtb: Number(line.unit_price_etb || 0),
+        quantity: Number(line.quantity || 0),
+        lineTotalEtb: Number(line.line_total_etb || 0),
+      })),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+  return loadStore().equipmentOrders.filter((order) => order.customerId === customerId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
 export async function upsertEquipmentItem(item: EquipmentItem): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
   const validCategoryId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.categoryId)
@@ -701,10 +744,60 @@ export async function upsertEquipmentCategory(category: EquipmentCategory): Prom
   if (error) throw new Error(error.message);
 }
 
-export async function updateEquipmentOrderStatus(id: string, status: EquipmentOrder['status']): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  const { error } = await supabase.from('equipment_orders').update({ status }).eq('id', id);
-  if (error) throw new Error(error.message);
+export async function updateEquipmentOrderStatus(id: string, status: EquipmentOrder['status']): Promise<SiteMessage | null> {
+  const statusBody = (orderNumber: string) =>
+    status === 'COMPLETED'
+      ? `Order ${orderNumber}: Completed. Your order has been completed. / ትእዛዝ ${orderNumber}: ተጠናቋል።`
+      : status === 'CANCELLED'
+        ? `Order ${orderNumber}: We cannot complete this order. / ትእዛዝ ${orderNumber}: ማስፈጸም አልተቻለም።`
+        : `Your order ${orderNumber} has been updated to ${status}. / ትእዛዝዎ ${orderNumber} ወደ ${status} ተቀይሯል።`;
+
+  if (isSupabaseConfigured && supabase) {
+    const { data: order, error } = await supabase.from('equipment_orders')
+      .update({ status }).eq('id', id)
+      .select('customer_id, customer_name, order_number').single();
+    if (error) throw new Error(error.message);
+    if (!order?.customer_id) return null;
+    const { data: notice, error: noticeError } = await supabase.from('site_messages').insert({
+      thread_id: String(order.customer_id),
+      sender_kind: 'ADMIN',
+      sender_name: 'AFRICANS CHEMICAL',
+      sender_contact: '',
+      recipient_target: `USER:${order.customer_id}`,
+      body: statusBody(String(order.order_number)),
+      is_read_by_user: false,
+      is_read_by_admin: true,
+    }).select('*').single();
+    if (noticeError) throw new Error(noticeError.message);
+    const mapped = mapSiteMessageRow(notice);
+    notifyMessagesChanged();
+    return mapped;
+  }
+
+  const store = loadStore();
+  const order = store.equipmentOrders.find((entry) => entry.id === id);
+  if (!order) throw new Error('Order was not found.');
+  store.equipmentOrders = store.equipmentOrders.map((entry) => entry.id === id ? { ...entry, status, updatedAt: new Date().toISOString() } : entry);
+  if (!order.customerId) {
+    saveStore(store);
+    return null;
+  }
+  const notice: SiteMessage = {
+    id: `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    threadId: order.customerId,
+    senderKind: 'ADMIN',
+    senderName: 'AFRICANS CHEMICAL',
+    senderContact: '',
+    recipientTarget: `USER:${order.customerId}`,
+    body: statusBody(order.orderNumber),
+    isReadByUser: false,
+    isReadByAdmin: true,
+    createdAt: new Date().toISOString(),
+  };
+  store.siteMessages = [notice, ...store.siteMessages];
+  saveStore(store);
+  notifyMessagesChanged();
+  return notice;
 }
 
 export async function trackWebsiteEvent(
@@ -867,13 +960,11 @@ export async function fetchAdminSiteMessages(): Promise<SiteMessage[]> {
     const { data, error } = await supabase
       .from('site_messages')
       .select('*')
-      .eq('sender_kind', 'ADMIN')
       .order('created_at', { ascending: false });
     if (error) throw new Error(error.message);
     return (data || []).map((row) => mapSiteMessageRow(row));
   }
   return loadStore().siteMessages
-    .filter((message) => message.senderKind === 'ADMIN')
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
@@ -962,6 +1053,71 @@ export async function markPublicNoticeRead(
   } catch {
     // Local read receipts are a best-effort preview fallback.
   }
+}
+
+export async function submitCustomerFeedback(params: {
+  customerId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  body: string;
+}): Promise<SiteMessage> {
+  const body = params.body.trim();
+  if (!params.customerId || body.length < 3 || body.length > 2000) throw new Error('Feedback must contain between 3 and 2,000 characters.');
+  const senderContact = [params.email, params.phone].filter(Boolean).join(' · ');
+  if (isSupabaseConfigured && supabase) {
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError) throw new Error(authError.message);
+    if (authData.user?.id !== params.customerId) throw new Error('Sign in to your customer account before sending feedback.');
+    const { data, error } = await supabase.from('site_messages').insert({
+      thread_id: params.customerId,
+      sender_kind: 'USER',
+      sender_name: params.fullName,
+      sender_contact: senderContact,
+      recipient_target: 'ADMIN',
+      body,
+      is_read_by_user: true,
+      is_read_by_admin: false,
+    }).select('*').single();
+    if (error) throw new Error(error.message);
+    const mapped = mapSiteMessageRow(data);
+    notifyMessagesChanged();
+    return mapped;
+  }
+  const store = loadStore();
+  const profile = store.customerProfiles.find((entry) => entry.id === params.customerId && entry.accountStatus === 'ACTIVE');
+  if (!profile) throw new Error('An active customer account is required to send feedback.');
+  const created: SiteMessage = {
+    id: `feedback-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    threadId: profile.id,
+    senderKind: 'USER',
+    senderName: profile.fullName,
+    senderContact: [profile.email, profile.phone].filter(Boolean).join(' · '),
+    recipientTarget: 'ADMIN',
+    body,
+    isReadByUser: true,
+    isReadByAdmin: false,
+    createdAt: new Date().toISOString(),
+  };
+  store.siteMessages = [created, ...store.siteMessages];
+  saveStore(store);
+  notifyMessagesChanged();
+  return created;
+}
+
+export async function markAdminFeedbackRead(messageId: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('site_messages').update({ is_read_by_admin: true })
+      .eq('id', messageId).eq('sender_kind', 'USER').eq('recipient_target', 'ADMIN');
+    if (error) throw new Error(error.message);
+    notifyMessagesChanged();
+    return;
+  }
+  const store = loadStore();
+  store.siteMessages = store.siteMessages.map((message) => message.id === messageId && message.senderKind === 'USER'
+    ? { ...message, isReadByAdmin: true } : message);
+  saveStore(store);
+  notifyMessagesChanged();
 }
 
 export async function sendAdminSiteMessage(params: {

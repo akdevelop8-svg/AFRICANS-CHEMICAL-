@@ -8,6 +8,7 @@ import {
   fetchAdminSiteMessages,
   fetchAdminCustomerProfiles,
   loadStore,
+  markAdminFeedbackRead,
   resetAnalyticsEvents,
   saveStore,
   sendAdminSiteMessage,
@@ -241,13 +242,12 @@ export function AdminDashboardRouter() {
 
   const handleUpdateOrder = async (order: EquipmentOrder) => {
     try {
-      await updateEquipmentOrderStatus(order.id, order.status);
+      const notice = await updateEquipmentOrderStatus(order.id, order.status);
       commitStore(
         (prev) => ({
           ...prev,
-          equipmentOrders: prev.equipmentOrders.map((o) =>
-            o.id === order.id ? order : o,
-          ),
+          equipmentOrders: prev.equipmentOrders.map((o) => o.id === order.id ? order : o),
+          siteMessages: notice ? [notice, ...prev.siteMessages.filter((message) => message.id !== notice.id)] : prev.siteMessages,
         }),
         {
           name: 'UPDATED_EQUIPMENT_ORDER',
@@ -258,6 +258,22 @@ export function AdminDashboardRouter() {
       );
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Unable to update purchase request.');
+    }
+  };
+
+  const handleMarkFeedbackRead = async (messageId: string) => {
+    try {
+      await markAdminFeedbackRead(messageId);
+      setStore((prev) => {
+        const next = {
+          ...prev,
+          siteMessages: prev.siteMessages.map((message) => message.id === messageId ? { ...message, isReadByAdmin: true } : message),
+        };
+        saveStore(next);
+        return next;
+      });
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to mark feedback as reviewed.');
     }
   };
 
@@ -366,7 +382,7 @@ export function AdminDashboardRouter() {
         sdsNeedingReview: store.safetyDocuments.filter(
           (d) => d.status !== 'CURRENT',
         ).length,
-        unreadMessages: 0,
+        unreadMessages: store.siteMessages.filter((message) => message.senderKind === 'USER' && !message.isReadByAdmin).length,
       }}
     >
       {section === 'overview' && (
@@ -484,6 +500,7 @@ export function AdminDashboardRouter() {
           customers={store.customerProfiles}
           actorName={user.fullName}
           onSendMessage={handleAdminSendMessage}
+          onMarkFeedbackRead={handleMarkFeedbackRead}
         />
       )}
 

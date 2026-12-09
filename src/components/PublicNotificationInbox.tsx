@@ -40,7 +40,9 @@ export function PublicNotificationInbox({
     const onUpdate = () => void refresh();
     window.addEventListener('ac-messages-updated', onUpdate);
     window.addEventListener('storage', onUpdate);
+    const poll = window.setInterval(onUpdate, 25000);
     return () => {
+      window.clearInterval(poll);
       window.removeEventListener('ac-messages-updated', onUpdate);
       window.removeEventListener('storage', onUpdate);
     };

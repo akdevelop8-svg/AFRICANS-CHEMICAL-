@@ -427,11 +427,17 @@ export function AdminEquipmentManagerSection({
                     {item.publicationStatus !== 'ARCHIVED' && (
                       <button
                         type="button"
-                        onClick={() => handleStatusChange(item, 'ARCHIVED')}
-                        aria-label={`Archive ${item.nameEn}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                        onClick={() => {
+                          const prompt = language === 'am'
+                            ? 'ይህን እቃ ከድረ-ገጹ ላይ ማስወገድ ይፈልጋሉ? የቀድሞ ትእዛዞች እንዳይጎዱ መዝገቡ ይጠበቃል።'
+                            : 'Remove this listing from the website? Its record will be preserved for existing order history.';
+                          if (window.confirm(prompt)) handleStatusChange(item, 'ARCHIVED');
+                        }}
+                        aria-label={`Remove ${item.nameEn} from website`}
+                        className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
                       >
                         <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{language === 'am' ? 'ከድረ-ገጹ አስወግድ' : 'Remove from website'}</span>
                       </button>
                     )}
                   </>

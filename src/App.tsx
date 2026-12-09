@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
+import { OFFICIAL_LOGO_URL } from './services/seedData';
 import { PublicLayout } from './components/PublicLayout';
 import { AuthProvider } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
@@ -20,11 +21,17 @@ import { SafetyPage } from './pages/public/SafetyPage';
 
 export default function App() {
   const [mapQuotaError, setMapQuotaError] = useState(false);
+  const [showStartupLoader, setShowStartupLoader] = useState(true);
 
   useEffect(() => {
     const onQuota = () => setMapQuotaError(true);
     window.addEventListener('gmp-quota-exceeded', onQuota);
     return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowStartupLoader(false), 1800);
+    return () => window.clearTimeout(timer);
   }, []);
 
   return (
@@ -66,6 +73,16 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </BrowserRouter>
+            {showStartupLoader && (
+              <div role="status" aria-live="polite" className="fixed inset-0 z-[100] flex min-h-screen flex-col items-center justify-center gap-5 bg-navy-950 text-white">
+                <div className="relative flex h-32 w-32 items-center justify-center rounded-full border border-brand-green-500/35 bg-white/5 p-3 shadow-2xl shadow-brand-green-900/30">
+                  <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-brand-green-400 border-r-sky-300" style={{ animation: 'ac-logo-spin 2.8s linear infinite' }} />
+                  <img src={OFFICIAL_LOGO_URL} alt="AFRICANS CHEMICAL" className="h-full w-full rounded-full object-contain" />
+                </div>
+                <div className="text-center"><p className="font-display text-lg font-bold tracking-[0.18em]">AFRICANS CHEMICAL</p><p className="mt-2 text-xs tracking-wide text-slate-300">Preparing your experience...</p></div>
+                <style>{'@keyframes ac-logo-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }'}</style>
+              </div>
+            )}
         </AuthProvider>
       </LanguageProvider>
     </ThemeProvider>

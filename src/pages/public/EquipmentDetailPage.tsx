@@ -1,16 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Info, ShoppingBag } from 'lucide-react';
 import { ResilientImage } from '../../components/ResilientImage';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { fetchPublicCatalog, submitGuestEquipmentPurchaseRequest, trackWebsiteEvent } from '../../services/dataService';
+import { fetchPublicCatalog, submitCustomerEquipmentPurchaseRequest, trackWebsiteEvent } from '../../services/dataService';
 import type { EquipmentItem, EquipmentOrder } from '../../types/domain';
 
 type ContactMethod = 'PHONE' | 'TELEGRAM';
 
 export function EquipmentDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { language, t } = useLanguage();
   const { customer } = useAuth();
   const [item, setItem] = useState<EquipmentItem | null>(null);
@@ -61,6 +62,10 @@ export function EquipmentDetailPage() {
   const handleBuyRequest = async (event: FormEvent) => {
     event.preventDefault();
     setBuyError(null);
+    if (!customer) {
+      navigate(`/login?next=${encodeURIComponent(`/equipment/${item.id}`)}`);
+      return;
+    }
     const contact = contactValue.trim();
     if (contactMethod === 'PHONE' && contact.replace(/[^0-9]/g, '').length < 7) {
       setBuyError(isAm ? 'ትክክለኛ የስልክ ቁጥር ያስገቡ።' : 'Enter a valid phone number.');
@@ -72,10 +77,11 @@ export function EquipmentDetailPage() {
     }
     setSubmitting(true);
     try {
-      const order = await submitGuestEquipmentPurchaseRequest({
-        fullName: customer?.fullName || 'Website customer',
+      const order = await submitCustomerEquipmentPurchaseRequest({
+        customerId: customer.id,
+        fullName: customer.fullName,
         phone: contact,
-        email: customer?.email || '',
+        email: customer.email,
         deliveryAddress: 'To be arranged directly with AFRICANS CHEMICAL',
         orderNotes: `Contact method: ${contactMethod}. Equipment: ${item.nameEn || item.nameAm}. Quantity: ${quantity}.`,
         items: [{
@@ -124,10 +130,10 @@ export function EquipmentDetailPage() {
                 <span className="min-w-[40px] text-center font-mono text-sm font-semibold tabular-nums dark:text-white">{quantity}</span>
                 <button type="button" onClick={() => setQuantity((q) => Math.min(99, item.stockQuantity ?? 99, q + 1))} className="min-h-[44px] px-3.5 text-sm font-bold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800" aria-label="Increase quantity">+</button>
               </div>
-              <button type="button" disabled={item.availability === 'OUT_OF_STOCK' || item.stockQuantity === 0 || item.priceEtb === null || Boolean(placedOrder)} onClick={() => { setBuyError(null); setShowBuyForm((v) => !v); }} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-brand-green-600 px-6 text-sm font-semibold text-white hover:bg-brand-green-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"><ShoppingBag className="h-4 w-4" aria-hidden="true" /><span>Buy</span></button>
+              <button type="button" disabled={item.availability === 'OUT_OF_STOCK' || item.stockQuantity === 0 || item.priceEtb === null || Boolean(placedOrder)} onClick={() => { setBuyError(null); if (!customer) { navigate(`/login?next=${encodeURIComponent(`/equipment/${item.id}`)}`); return; } setShowBuyForm((v) => !v); }} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-brand-green-600 px-6 text-sm font-semibold text-white hover:bg-brand-green-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"><ShoppingBag className="h-4 w-4" aria-hidden="true" /><span>{customer ? (isAm ? 'ግዛ' : 'Buy') : (isAm ? 'ወደ መለያ ግባ' : 'Sign in to Buy')}</span></button>
             </div>
             {buyError && <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200">{buyError}</div>}
-            {showBuyForm && !placedOrder && (
+            {showBuyForm && customer && !placedOrder && (
               <form onSubmit={handleBuyRequest} className="mt-5 space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900">
                 <div><p className="font-semibold text-navy-900 dark:text-white">{isAm ? 'የግዢ ጥያቄ' : 'Purchase inquiry'}</p><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{isAm ? `የተመረጠው መጠን: ${quantity}` : `Selected quantity: ${quantity}`}</p></div>
                 <div className="grid grid-cols-2 gap-2">

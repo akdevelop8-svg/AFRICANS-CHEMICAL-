@@ -206,96 +206,52 @@ export function AdminOrdersSection({
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
         <ShoppingBag className="h-4 w-4 text-brand-green-700 dark:text-brand-green-400" aria-hidden="true" />
-        <span>
-          Orders strictly cover approved non-chemical industrial equipment listings.
-        </span>
+        <span>{language === 'am' ? 'ትእዛዞች በAdmin ይመረመራሉ፤ ውሳኔውም ለደንበኛው በማሳወቂያ ይደርሳል።' : 'Admin reviews each order and sends the decision to the customer as a notification.'}</span>
       </div>
-
       {orders.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          No permitted equipment orders received yet.
-        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">{language === 'am' ? 'እስካሁን ትእዛዝ አልተቀበለም።' : 'No equipment orders received yet.'}</div>
       ) : (
         <div className="space-y-4">
-          {orders.map((order) => (
-            <div
-              key={order.id}
-              className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-3 dark:border-slate-800">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-navy-900 dark:text-white">
-                      {order.orderNumber}
-                    </span>
-                    <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
-                      {order.createdAt.slice(0, 10)}
-                    </span>
+          {orders.map((order) => {
+            const decisionMade = order.status === 'COMPLETED' || order.status === 'CANCELLED';
+            return (
+              <article key={order.id} className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-3 dark:border-slate-800">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-bold text-navy-900 dark:text-white">{order.orderNumber}</span><span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">{new Date(order.createdAt).toLocaleString()}</span></div>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300"><span className="font-semibold">{order.customerName}</span>{order.customerEmail ? ` · ${order.customerEmail}` : ''}{' · '}<span className="font-mono">{order.customerPhone}</span></p>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                    {order.customerName}{order.customerEmail ? ` · ${order.customerEmail}` : ''} · Contact:{' '}
-                    <span className="font-mono">{order.customerPhone}</span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Address: {order.deliveryAddress}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-bold tabular-nums text-navy-900 dark:text-white">{order.totalEtb.toLocaleString()} ETB</span>
+                    {decisionMade ? (
+                      <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${order.status === 'COMPLETED' ? 'bg-brand-green-50 text-brand-green-800 dark:bg-brand-green-900/30 dark:text-brand-green-300' : 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300'}`}>{order.status === 'COMPLETED' ? (language === 'am' ? 'ተጠናቋል' : 'Completed') : (language === 'am' ? 'አይቻልም' : 'Not possible')}</span>
+                    ) : (
+                      <>
+                        <button type="button" disabled={!perms.canManageCustomersAndOrders} onClick={() => onUpdateOrder({ ...order, status: 'COMPLETED', updatedAt: new Date().toISOString() })} className="min-h-[38px] rounded-lg bg-brand-green-600 px-3.5 text-xs font-semibold text-white hover:bg-brand-green-700 disabled:opacity-50">{language === 'am' ? 'ተጠናቋል' : 'Completed'}</button>
+                        <button type="button" disabled={!perms.canManageCustomersAndOrders} onClick={() => onUpdateOrder({ ...order, status: 'CANCELLED', updatedAt: new Date().toISOString() })} className="min-h-[38px] rounded-lg border border-red-200 bg-red-50 px-3.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">{language === 'am' ? 'አይቻልም' : 'Not possible'}</button>
+                      </>
+                    )}
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold tabular-nums text-navy-900 dark:text-white">
-                    {order.totalEtb.toLocaleString()} ETB
-                  </span>
-                  <select
-                    aria-label={`Order status for ${order.orderNumber}`}
-                    disabled={!perms.canManageCustomersAndOrders}
-                    value={order.status}
-                    onChange={(e) =>
-                      onUpdateOrder({
-                        ...order,
-                        status: e.target.value as EquipmentOrderStatus,
-                        updatedAt: new Date().toISOString(),
-                      })
-                    }
-                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs font-semibold text-navy-900 disabled:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:disabled:bg-slate-800/50"
-                  >
-                    <option value="PENDING">PENDING</option>
-                    <option value="CONFIRMED">CONFIRMED</option>
-                    <option value="PROCESSING">PROCESSING</option>
-                    <option value="COMPLETED">COMPLETED</option>
-                    <option value="CANCELLED">CANCELLED</option>
-                  </select>
-                </div>
-              </div>
-
-              <ul className="mt-3 space-y-1 text-xs text-slate-700 dark:text-slate-300">
-                {order.items.map((line) => (
-                  <li
-                    key={line.equipmentId}
-                    className="flex items-center justify-between"
-                  >
-                    <span>
-                      <span className="font-mono text-slate-500 dark:text-slate-400">
-                        {line.equipmentSku}
-                      </span>{' '}
-                      {language === 'am'
-                        ? line.equipmentNameAm
-                        : line.equipmentNameEn}{' '}
-                      × {line.quantity}
-                    </span>
-                    <span className="font-mono font-semibold tabular-nums text-navy-900 dark:text-white">
-                      {line.lineTotalEtb.toLocaleString()} ETB
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {order.orderNotes && (
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  Note: {order.orderNotes} · Status Label:{' '}
-                  {t.commerce.orderStatusLabels[order.status]}
-                </p>
-              )}
-            </div>
-          ))}
+                <ul className="mt-3 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                  {order.items.map((line) => <li key={line.equipmentId} className="flex items-center justify-between gap-3"><span><span className="font-mono text-slate-500 dark:text-slate-400">{line.equipmentSku}</span>{' '}{language === 'am' ? line.equipmentNameAm : line.equipmentNameEn}{' '}× {line.quantity}</span><span className="font-mono font-semibold tabular-nums text-navy-900 dark:text-white">{line.lineTotalEtb.toLocaleString()} ETB</span></li>)}
+                </ul>
+                <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs dark:border-slate-700 dark:bg-slate-800/60">
+                  <summary className="cursor-pointer font-semibold text-navy-900 dark:text-white">{language === 'am' ? 'የደንበኛና የትእዛዝ ሙሉ ዝርዝር አሳይ' : 'View full customer and order details'}</summary>
+                  <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div><dt className="text-slate-500 dark:text-slate-400">Customer name</dt><dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">{order.customerName}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">Customer account ID</dt><dd className="mt-0.5 break-all font-mono text-slate-800 dark:text-slate-200">{order.customerId || 'No linked customer profile'}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">Email</dt><dd className="mt-0.5 break-all text-slate-800 dark:text-slate-200">{order.customerEmail || '—'}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">Phone / Telegram</dt><dd className="mt-0.5 font-mono text-slate-800 dark:text-slate-200">{order.customerPhone || '—'}</dd></div>
+                    <div className="sm:col-span-2"><dt className="text-slate-500 dark:text-slate-400">Delivery / pickup details</dt><dd className="mt-0.5 text-slate-800 dark:text-slate-200">{order.deliveryAddress || '—'}</dd></div>
+                    <div className="sm:col-span-2"><dt className="text-slate-500 dark:text-slate-400">Customer note / contact preference</dt><dd className="mt-0.5 whitespace-pre-wrap text-slate-800 dark:text-slate-200">{order.orderNotes || '—'}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">Order status</dt><dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">{t.commerce.orderStatusLabels[order.status]}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">Total</dt><dd className="mt-0.5 font-mono font-bold text-slate-900 dark:text-white">{order.totalEtb.toLocaleString()} ETB</dd></div>
+                  </dl>
+                </details>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
