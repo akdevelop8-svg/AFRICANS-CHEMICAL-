@@ -250,6 +250,7 @@ export function HomePage() {
                       type="button"
                       disabled={
                         item.availability === 'OUT_OF_STOCK' ||
+                        item.stockQuantity === 0 ||
                         item.priceEtb === null
                       }
                       onClick={() => handleQuickBuy(item)}
